@@ -723,6 +723,11 @@ export default function FlashcardDrillApp() {
     const [flashCorrectIdx, setFlashCorrectIdx] = useState(null);
     const [showHint, setShowHint] = useState(false);
     const [showSolutionReveal, setShowSolutionReveal] = useState(false); // post-correct-answer solution step, only when the card has a #solution
+    const [writeMode, setWriteMode] = useState(false);
+    const [writeInput, setWriteInput] = useState('');
+    const [writeWrongCount, setWriteWrongCount] = useState(0);
+    const [writeRevealed, setWriteRevealed] = useState(false);
+    const writeInputRef = useRef(null);
     // flip-mode (traditional flashcard) state — independent of MCQ/SR entirely
     const [flipOrder, setFlipOrder] = useState([]);
     const [flipIndex, setFlipIndex] = useState(0);
@@ -1804,6 +1809,10 @@ export default function FlashcardDrillApp() {
     useEffect(() => {
         document.body.style.backgroundColor = darkMode ? COLORS_DARK.paper : COLORS_LIGHT.paper;
     }, [darkMode]);
+    useEffect(() => {
+        if (view === 'home')
+            setWriteMode(false);
+    }, [view]);
     // regenerate options whenever we land on a new question.
     // Deliberately reads cardsRef.current instead of depending on `cards` —
     // handleOptionClick now persists a miss to `cards` immediately (see
@@ -1832,6 +1841,9 @@ export default function FlashcardDrillApp() {
         setShowSolutionReveal(false);
         setFlashWrongIdx(null);
         setFlashCorrectIdx(null);
+        setWriteInput('');
+        setWriteWrongCount(0);
+        setWriteRevealed(false);
         questionShownAtRef.current = Date.now();
     }, [view, phase, cycleIndex, cardPos, cycleOrder]);
     // Note: spaced-repetition scheduling is now applied immediately per-card, the
@@ -2220,6 +2232,58 @@ export default function FlashcardDrillApp() {
                         : c);
                     persistCards(updated);
                 }
+            }, 400);
+        }
+    }
+    function normalizeAnswer(s) {
+        return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.,;:!?]+$/, '');
+    }
+    function handleWriteSubmit() {
+        if (phase !== 'question' || writeRevealed || flashCorrectIdx !== null || flashWrongIdx !== null)
+            return;
+        const id = cycleOrder[cardPos];
+        const card = cardsRef.current.find((c) => c.id === id);
+        if (!card || !writeInput.trim())
+            return;
+        const wrongSoFar = writeWrongCount; // 0, 1 or 2
+        if (sessionAffectsProgress)
+            practiceDirtyRef.current = true;
+        function settle(outcome) {
+            setSessionResults((prev) => ({ ...prev, [id]: { elapsedSeconds: null, outcome } }));
+            if (sessionAffectsProgress) {
+                persistCards(cardsRef.current.map((c) => c.id === id
+                    ? { ...c, sr: scheduleNextLevel(c.sr, outcome), difficulty: outcome, updatedAt: Date.now() }
+                    : c));
+            }
+        }
+        if (normalizeAnswer(writeInput) === normalizeAnswer(card.correctAnswer)) {
+            const outcome = ['strong', 'good', 'weak'][wrongSoFar];
+            setFlashCorrectIdx(0);
+            setTimeout(() => {
+                setFlashCorrectIdx(null);
+                settle(outcome);
+                if (card.solution && wrongSoFar > 0)
+                    setShowSolutionReveal(true);
+                else
+                    handleAdvance();
+            }, 350);
+        }
+        else if (wrongSoFar >= 2) {
+            setFlashWrongIdx(0);
+            setTimeout(() => {
+                setFlashWrongIdx(null);
+                settle('incorrect');
+                setWriteRevealed(true);
+            }, 400);
+        }
+        else {
+            setWriteWrongCount(wrongSoFar + 1);
+            setFlashWrongIdx(0);
+            setTimeout(() => {
+                setFlashWrongIdx(null);
+                setWriteInput('');
+                if (writeInputRef.current)
+                    writeInputRef.current.focus();
             }, 400);
         }
     }
@@ -2837,8 +2901,10 @@ export default function FlashcardDrillApp() {
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => { setSelectedDeckId(null); setView('home'); }, title: selectedDeck.name }),
             React.createElement("div", { className: "flex flex-col gap-3 mt-1 lg:grid lg:grid-cols-2 lg:gap-4 lg:mt-2" },
-                choiceTile({ Icon: Layers, label: 'Cards', noun: 'card', accent: COLORS.cardsAccent, accentBg: COLORS.cardsAccentBg, count: deckCardsAll.length, dueCount: dueCardCount, readyPct: cardReadyPct, onClick: () => setView('deck') }),
-                choiceTile({ Icon: BookOpen, label: 'Notes', noun: 'note', accent: COLORS.notesAccent, accentBg: COLORS.notesAccentBg, count: deckNotesAll.length, dueCount: dueNoteCount, readyPct: noteReadyPct, onClick: () => setView('notes') }))));
+                choiceTile({ Icon: Layers, label: 'Cards', noun: 'card', accent: COLORS.cardsAccent, accentBg: COLORS.cardsAccentBg, count: deckCardsAll.length, dueCount: dueCardCount, readyPct: cardReadyPct, onClick: () => { setWriteMode(false); setView('deck'); } }),
+                choiceTile({ Icon: BookOpen, label: 'Notes', noun: 'note', accent: COLORS.notesAccent, accentBg: COLORS.notesAccentBg, count: deckNotesAll.length, dueCount: dueNoteCount, readyPct: noteReadyPct, onClick: () => setView('notes') }),
+                React.createElement("div", { className: "flex flex-col lg:col-span-2" },
+                    choiceTile({ Icon: Pencil, label: 'Cards Writing Mode', noun: 'card', accent: COLORS.cardsAccent, accentBg: COLORS.cardsAccentBg, count: deckCardsAll.length, dueCount: dueCardCount, readyPct: cardReadyPct, onClick: () => { setWriteMode(true); setView('deck'); } })))));
         // =====================================================================
         // SECTION: DECK VIEW  (search: SECTION: DECK VIEW)
         // Redesigned 2026-07-20: Review Due — the only action here that writes to
@@ -2883,7 +2949,7 @@ export default function FlashcardDrillApp() {
                 React.createElement(FileText, { size: 16 }),
                 ` View as Sheet (${deckCards.length})`)));
         const raceRowEl = (React.createElement("div", { className: "flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:gap-3" },
-            React.createElement("button", { onClick: () => { setRaceOrderChoice('random'); setView('practiceAllModes'); }, disabled: deckCards.length === 0, style: { backgroundColor: deckCards.length ? COLORS.accent : COLORS.disabledBg, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide disabled:opacity-60 transition-transform duration-200 active:scale-[0.98]" }, `Practice All \u00B7 MCQ (${deckCards.length})`),
+            React.createElement("button", { onClick: () => { setRaceOrderChoice('random'); setView('practiceAllModes'); }, disabled: deckCards.length === 0, style: { backgroundColor: deckCards.length ? COLORS.accent : COLORS.disabledBg, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide disabled:opacity-60 transition-transform duration-200 active:scale-[0.98]" }, `Practice All \u00B7 ${writeMode ? 'Writing' : 'MCQ'} (${deckCards.length})`),
             React.createElement("button", { onClick: () => { setRaceOrderChoice('random'); setSelectedDifficultyTier(null); setView('difficultyTiers'); }, disabled: deckCards.length === 0, style: { borderColor: COLORS.mustard, color: COLORS.mustard, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold tracking-wide disabled:opacity-50 transition-transform duration-200 active:scale-[0.98]" }, "Practice by Difficulty")));
         content = (React.createElement("div", { className: "flex flex-col gap-5" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => {
@@ -2892,7 +2958,7 @@ export default function FlashcardDrillApp() {
                     setEditingCardId(null);
                     setEditingCardDraft('');
                     setConfirmDeleteCardId(null);
-                }, title: selectedDeck.name }),
+                }, title: writeMode ? `${selectedDeck.name} \u00B7 Writing` : selectedDeck.name }),
             React.createElement("div", { className: "flex flex-col gap-1.5 -mt-2" },
                 React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" },
                     selectedDeck.category || 'Uncategorized',
@@ -2912,7 +2978,7 @@ export default function FlashcardDrillApp() {
                 React.createElement(Upload, { size: 16 }),
                 " Import More"),
             React.createElement("div", { className: "flex flex-col gap-2" },
-                React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs tracking-widest uppercase" }, "Flashcards Race \u00B7 No Scheduling Impact"),
+                React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs tracking-widest uppercase" }, writeMode ? "Practice \u00B7 No Scheduling Impact" : "Flashcards Race \u00B7 No Scheduling Impact"),
                 raceRowEl),
             React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs text-center px-2" }, "Go to Settings for Editing or Deleting Decks or Categories."),
             deckCards.length === 0 && (React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm px-1" }, "This deck is empty \u2014 import cards to start practicing."))));
@@ -3183,7 +3249,7 @@ export default function FlashcardDrillApp() {
                 tierIds.length !== 1 ? 's' : '',
                 " \u00B7 study only, no scheduling or backup impact"),
             React.createElement("button", { onClick: () => beginSession(tierIds, 'difficultyModes', sessionLabelText, false, raceOrderChoice), disabled: tierIds.length === 0, style: { backgroundColor: tierIds.length ? COLORS.accent : COLORS.disabledBg, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide disabled:opacity-60" }, "Normal Practice"),
-            React.createElement("button", { onClick: () => goToRaceSetup(tierIds, sessionLabelText, 'difficultyModes', raceOrderChoice), disabled: tierIds.length === 0, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold tracking-wide disabled:opacity-50" }, "Race")));
+            !writeMode && React.createElement("button", { onClick: () => goToRaceSetup(tierIds, sessionLabelText, 'difficultyModes', raceOrderChoice), disabled: tierIds.length === 0, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold tracking-wide disabled:opacity-50" }, "Race")));
         // =====================================================================
         // SECTION: FLASHCARDS RACE ENTRY SCREENS  (search: SECTION: FLASHCARDS RACE ENTRY)
         // practiceAllModes: Normal Practice / Race picker for the WHOLE deck, reached
@@ -3208,7 +3274,7 @@ export default function FlashcardDrillApp() {
                 " \u00B7 study only, no scheduling or backup impact"),
             React.createElement(PracticeOrderSelect, { colors: COLORS, fontStyle: monoStyle, value: raceOrderChoice, onChange: setRaceOrderChoice }),
             React.createElement("button", { onClick: () => beginSession(poolIds, 'practiceAllModes', selectedDeck.name, false, raceOrderChoice), disabled: poolIds.length === 0, style: { backgroundColor: poolIds.length ? COLORS.accent : COLORS.disabledBg, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide disabled:opacity-60" }, "Normal Practice"),
-            React.createElement("button", { onClick: () => goToRaceSetup(poolIds, selectedDeck.name, 'practiceAllModes', raceOrderChoice), disabled: poolIds.length === 0, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold tracking-wide disabled:opacity-50" }, "Race")));
+            React.createElement("button", { onClick: () => !writeMode && goToRaceSetup(poolIds, selectedDeck.name, 'practiceAllModes', raceOrderChoice), disabled: poolIds.length === 0, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold tracking-wide disabled:opacity-50" }, "Race")));
     }
     else if (view === 'raceSetup') {
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
@@ -3683,6 +3749,25 @@ export default function FlashcardDrillApp() {
             const progress = cycleOrder.length ? (cardPos / cycleOrder.length) * 100 : 0;
             const raceUrgent = raceActive && raceSecondsLeft <= 10;
             const answered = flashCorrectIdx !== null || flashWrongIdx !== null;
+                        const writingEl = writeMode ? (React.createElement("div", { className: "flex flex-col gap-3" },
+                writeRevealed ? (React.createElement("div", { className: "flex flex-col gap-3" },
+                    React.createElement("div", { className: "rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.green, backgroundColor: COLORS.greenBg } },
+                        React.createElement("div", { style: { ...monoStyle, color: COLORS.green }, className: "text-xs uppercase tracking-widest mb-1" }, "Correct answer"),
+                        React.createElement(MathText, { text: currentCard.correctAnswer, style: { ...fontStyle, color: COLORS.ink }, className: "text-sm leading-relaxed block" })),
+                    currentCard.solution && (React.createElement("div", { className: "rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.solution, backgroundColor: COLORS.solutionBg } },
+                        React.createElement("div", { style: { ...monoStyle, color: COLORS.solutionText }, className: "text-xs uppercase tracking-widest mb-1" }, "Solution"),
+                        React.createElement(MathText, { text: currentCard.solution, style: { ...fontStyle, color: COLORS.solutionText }, className: "text-sm leading-relaxed block" }))),
+                    React.createElement("button", { onClick: continueAfterSolution, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide transition-transform duration-200 active:scale-[0.98]" }, nextButtonLabel())))
+                    : (React.createElement(React.Fragment, null,
+                        writeWrongCount > 0 && (React.createElement("div", { className: "rounded-xl border-2 px-4 py-2.5 text-sm font-bold", style: { ...fontStyle, borderColor: COLORS.red, backgroundColor: COLORS.flashRedBg, color: COLORS.red } }, writeWrongCount === 1 ? "Oops! That's not right \u2014 write the correct answer again." : "Oops! Still not right \u2014 last try.")),
+                        React.createElement("input", { key: currentCard.id, ref: writeInputRef, autoFocus: true, type: "text", value: writeInput, readOnly: answered, onChange: (e) => setWriteInput(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter')
+                                handleWriteSubmit(); }, autoComplete: "off", autoCorrect: "off", autoCapitalize: "off", spellCheck: false, placeholder: "Type your answer\u2026", style: {
+                                ...fontStyle,
+                                color: COLORS.ink,
+                                borderColor: flashWrongIdx !== null ? COLORS.red : flashCorrectIdx !== null ? COLORS.green : COLORS.ink,
+                                backgroundColor: flashWrongIdx !== null ? COLORS.flashRedBg : flashCorrectIdx !== null ? COLORS.flashGreenBg : COLORS.card,
+                            }, className: `w-full rounded-xl border-2 px-4 py-3 text-sm shadow-sm focus:outline-none focus:ring-2 transition-colors duration-150 ${flashWrongIdx !== null ? 'animate-shake' : ''}` }),
+                        React.createElement("button", { onClick: handleWriteSubmit, disabled: !writeInput.trim() || answered, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide disabled:opacity-60 transition-transform duration-200 active:scale-[0.98]" }, "Check"))))) : null;
             content = (React.createElement("div", { className: "flex flex-col gap-4" },
                 raceActive && (React.createElement("div", { className: "flex justify-between items-center rounded-xl border-2 px-3 py-2 shadow-sm transition-colors duration-200", style: { borderColor: raceUrgent ? COLORS.red : COLORS.ink, backgroundColor: raceUrgent ? COLORS.redBg : COLORS.card } },
                     React.createElement("span", { style: { ...monoStyle, color: raceUrgent ? COLORS.red : COLORS.ink }, className: "text-base font-bold tracking-widest" }, formatRaceTime(raceSecondsLeft)),
@@ -3711,7 +3796,7 @@ export default function FlashcardDrillApp() {
                     React.createElement("div", { className: "rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.solution, backgroundColor: COLORS.solutionBg } },
                         React.createElement("div", { style: { ...monoStyle, color: COLORS.solutionText }, className: "text-xs uppercase tracking-widest mb-1" }, "Solution"),
                         React.createElement(MathText, { text: currentCard.solution, style: { ...fontStyle, color: COLORS.solutionText }, className: "text-sm leading-relaxed block" })),
-                    React.createElement("button", { onClick: continueAfterSolution, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide transition-transform duration-200 active:scale-[0.98]" }, nextButtonLabel()))) : (React.createElement("div", { className: "flex flex-col gap-3" }, currentOptions.map((opt, i) => {
+                    React.createElement("button", { onClick: continueAfterSolution, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide transition-transform duration-200 active:scale-[0.98]" }, nextButtonLabel()))) : writeMode ? writingEl : (React.createElement("div", { className: "flex flex-col gap-3" }, currentOptions.map((opt, i) => {
                     const isWrong = flashWrongIdx === i;
                     const isRight = flashCorrectIdx === i;
                     return (React.createElement("button", { key: i, onClick: () => handleOptionClick(i), disabled: flashCorrectIdx !== null || (raceActive && flashWrongIdx !== null), className: `w-full text-left rounded-xl border-2 px-4 py-3 flex items-center gap-3 shadow-sm transition-all duration-150 focus:outline-none focus:ring-2 active:scale-[0.98] ${!answered ? 'lg:hover:-translate-y-0.5 lg:hover:shadow-md' : ''} ${isWrong ? 'animate-shake' : ''}`, style: {
