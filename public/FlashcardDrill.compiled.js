@@ -3,6 +3,50 @@ import katex from 'katex';
 import { marked } from 'marked';
 import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun } from 'lucide-react';
 // =====================================================================
+// CHANGE LOG — CARDS MODES  (search: CHANGE LOG — CARDS MODES)
+//
+// [PREVIOUS CHANGE] Cards Writing Mode
+//   A third option on the deck-choice screen. It uses the same screens as MCQ
+//   (Deck, Practice All, Practice by Difficulty, Flip, Sheet), but instead of
+//   tapping an option you TYPE the answer. Each card gets up to 3 tries:
+//     - right on try 1  -> 'strong'     (a clean first-try answer)
+//     - right on try 2  -> 'good'
+//     - right on try 3  -> 'weak'
+//     - wrong 3 times   -> 'incorrect'  (correct answer is shown, then Next)
+//   After every wrong try an "Oops!" banner shows and the box clears.
+//   Writing mode has NO timing and NO Race. Only "Review Due" saves results
+//   (same rule as MCQ); Practice All / Practice by Difficulty are read-only.
+//   An answer counts as right if it matches ignoring capital letters, extra
+//   spaces and one trailing . , ; : ! ?  — but spelling must be exact.
+//   Where to look: writeMode state (top of the component), normalizeAnswer +
+//   handleWriteSubmit (just above FUNCTIONS: DECK CARD CRUD), writingEl (inside
+//   SECTION: PRACTICE MCQ SCREEN).
+//
+// [THIS CHANGE — 2026-12-07] Three things:
+//   1. RENAME: the deck-choice tile "Cards" is now "Cards MCQ Mode".
+//   2. SEPARATE CARD SETS: MCQ cards and Writing cards are two different sets
+//      that never mix. Every card now has a `mode` field: 'mcq' or 'writing'.
+//      A card with NO mode field (everything saved before this change) counts
+//      as 'mcq', so nothing needs migrating. Use cardMode(card) to read it —
+//      never read card.mode directly. Every screen, count, practice pool and
+//      import now filters by mode. Home's "Review All Due", the ring and the
+//      sidebar "Due" count MCQ cards only. Think Time (Edit Zone) resets MCQ
+//      cards only, because Writing has no timing. Drive backup needed no
+//      change: both modes live in the same per-deck cards.json, and the merge
+//      on sign-in now treats "same question text in a different mode" as two
+//      different cards (see mergeBackups).
+//   3. WRITING FORMAT: Writing cards are imported with their own format and
+//      their own parser mode — parseCards(text, 'writing'):
+//          $question
+//          @answer
+//          @hint          (optional)
+//          #explanation   (optional)
+//      NO distractors. Exactly 1 or 2 @ lines. MCQ import is unchanged
+//      (4 or 5 @ lines). Writing cards are stored with distractors: [].
+//   Also fixed in this change: the Race button on Practice All is now really
+//   hidden in Writing Mode (before, it was only disabled by an onClick check).
+// =====================================================================
+// =====================================================================
 // SECTION: COLOR PALETTE  (search: SECTION: COLOR PALETTE)
 // Every color in the app comes from ONE of these two objects — COLORS_LIGHT
 // for light mode, COLORS_DARK for dark mode. To change any color anywhere
@@ -122,6 +166,13 @@ const SAMPLE_TEXT = `$Who is known as the chief architect of the Indian Constitu
 @Sardar Vallabhbhai Patel
 @He chaired the Constitution Drafting Committee
 #Ambedkar chaired the Drafting Committee of the Constituent Assembly and shaped the Constitution's structure on fundamental rights.`;
+// [Separate card sets — 2026-12-07] Placeholder shown in the Import box when
+// importing into Cards Writing Mode. Format: $question, @answer, optional
+// second @hint, optional #explanation. No wrong options.
+const SAMPLE_WRITING_TEXT = `$What is the capital of India?
+@Delhi
+@Also home to the Red Fort
+#Delhi is the seat of India's central government.`;
 // ===== FUNCTIONS: CORE HELPERS (search: FUNCTIONS: CORE HELPERS) =====
 // shuffle: randomizes the order of an array (used for MCQ options, card order).
 function shuffle(arr) {
@@ -261,14 +312,34 @@ function renderNoteHtml(rawMarkdown) {
     return html;
 }
 // ===== FUNCTION: IMPORT TEXT PARSER (search: FUNCTION: IMPORT TEXT PARSER) =====
-// parseCards: turns pasted "$question / @answer" text into card objects.
-// The FIRST @line after a $line is always the correct answer; the rest are
-// wrong options; an optional 5th @line is a hint. Independently, one or more
-// consecutive lines starting with "#" (anywhere after the $line) are joined
-// into an optional solution/explanation — a card can have neither, either,
-// or both of hint and solution. To change the required number of @ lines
-// (currently 4 or 5), edit the check below.
-function parseCards(text) {
+// cardMode: [Separate card sets — 2026-12-07] tells which of the two SEPARATE
+// card sets a card belongs to: 'mcq' (Cards MCQ Mode) or 'writing' (Cards
+// Writing Mode). A card with no `mode` field — every card saved before this
+// change — counts as 'mcq', so old data keeps working with no migration.
+// Always call cardMode(c); never read c.mode directly.
+function cardMode(c) {
+    return c && c.mode === 'writing' ? 'writing' : 'mcq';
+}
+// parseCards(text, mode): turns pasted "$question / @answer" text into card
+// objects. mode is 'mcq' (the default, so old callers still work) or 'writing'.
+//
+// MCQ format (mode 'mcq'): the FIRST @line after a $line is always the correct
+// answer; the rest are wrong options; an optional 5th @line is a hint.
+// Independently, one or more consecutive lines starting with "#" (anywhere
+// after the $line) are joined into an optional solution/explanation — a card
+// can have neither, either, or both of hint and solution. To change the
+// required number of @ lines (currently 4 or 5), edit lineCountOk below.
+//
+// Writing format (mode 'writing') [added 2026-12-07]:
+//     $question
+//     @answer          (required)
+//     @hint            (optional 2nd @ line)
+//     #explanation     (optional, same as MCQ's # lines)
+//   NO distractors — so exactly 1 or 2 @ lines. Pasting an MCQ block (4 or 5 @
+//   lines) here gives a clear error instead of silently making a bad card.
+//   Writing cards are saved with distractors: [] and mode: 'writing'.
+function parseCards(text, mode) {
+    const isWriting = mode === 'writing';
     const { masked, stored } = maskMathRegions(text);
     const lines = masked.split('\n');
     const cards = [];
@@ -279,9 +350,28 @@ function parseCards(text) {
             return;
         const at = current.atLines;
         const solutionText = current.solutionLines.length ? current.solutionLines.join('\n') : null;
-        if (at.length === 4 || at.length === 5) {
+        const lineCountOk = isWriting ? (at.length === 1 || at.length === 2) : (at.length === 4 || at.length === 5);
+        const shortQ = unmaskMathRegions(current.question, stored).slice(0, 44);
+        if (lineCountOk && isWriting && !at[0]) {
+            // A writing card with a blank @answer could never be answered correctly.
+            errors.push(`"${shortQ}" has an empty @answer line.`);
+        }
+        else if (lineCountOk && isWriting) {
             cards.push({
                 id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+                mode: 'writing',
+                question: unmaskMathRegions(current.question, stored),
+                correctAnswer: unmaskMathRegions(at[0], stored),
+                distractors: [],
+                hint: at.length === 2 ? unmaskMathRegions(at[1], stored) : null,
+                solution: solutionText ? unmaskMathRegions(solutionText, stored) : null,
+                createdAt: Date.now() + cards.length,
+            });
+        }
+        else if (lineCountOk) {
+            cards.push({
+                id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+                mode: 'mcq',
                 question: unmaskMathRegions(current.question, stored),
                 correctAnswer: unmaskMathRegions(at[0], stored),
                 distractors: [unmaskMathRegions(at[1], stored), unmaskMathRegions(at[2], stored), unmaskMathRegions(at[3], stored)],
@@ -291,7 +381,9 @@ function parseCards(text) {
             });
         }
         else if (current.question) {
-            errors.push(`"${unmaskMathRegions(current.question, stored).slice(0, 44)}" has ${at.length} @ line(s), needs 4 or 5.`);
+            errors.push(isWriting
+                ? `"${shortQ}" has ${at.length} @ line(s), needs 1 or 2 (answer + optional hint — no wrong options).`
+                : `"${shortQ}" has ${at.length} @ line(s), needs 4 or 5.`);
         }
     }
     lines.forEach((raw) => {
@@ -318,9 +410,10 @@ function parseCards(text) {
 // text format, used by the Edit Zone's raw-text editor.
 // cardToRawText: the reverse of parseCards — turns one card back into editable $/@/#
 // text (used by Edit Zone's card editor). A multi-line solution is written back out
-// as one "#" line per line of text.
+// as one "#" line per line of text. Works for both modes: a Writing card has no
+// distractors, so it comes out as $question / @answer / @hint / #explanation.
 function cardToRawText(c) {
-    const lines = [`$${c.question}`, `@${c.correctAnswer}`, ...c.distractors.map((d) => `@${d}`)];
+    const lines = [`$${c.question}`, `@${c.correctAnswer}`, ...(c.distractors || []).map((d) => `@${d}`)];
     if (c.hint)
         lines.push(`@${c.hint}`);
     if (c.solution)
@@ -548,7 +641,10 @@ function mergeBackups(localDecks, localCards, localNotes, driveDecks, driveCards
             resultDecks.push(dd);
             const driveDeckCards = driveCards.filter((c) => c.deckId === dd.id);
             const localDeckCards = localCards.filter((c) => c.deckId === ld.id);
-            mergeByRecency(localDeckCards, driveDeckCards, (c) => (c.question || '').trim().toLowerCase(), dd.id)
+            // [Separate card sets — 2026-12-07] Identity = mode + question text, so an MCQ card
+            // and a Writing card that happen to share the same question stay two separate
+            // cards instead of one overwriting the other.
+            mergeByRecency(localDeckCards, driveDeckCards, (c) => `${cardMode(c)}|||${(c.question || '').trim().toLowerCase()}`, dd.id)
                 .forEach((c) => resultCards.push(c));
             const driveDeckNotes = (driveNotes || []).filter((n) => n.deckId === dd.id);
             const localDeckNotes = (localNotes || []).filter((n) => n.deckId === ld.id);
@@ -723,6 +819,13 @@ export default function FlashcardDrillApp() {
     const [flashCorrectIdx, setFlashCorrectIdx] = useState(null);
     const [showHint, setShowHint] = useState(false);
     const [showSolutionReveal, setShowSolutionReveal] = useState(false); // post-correct-answer solution step, only when the card has a #solution
+    // [Previous change — Cards Writing Mode, comment expanded 2026-12-07] writeMode is the
+    // single switch for "which card set am I in": false = Cards MCQ Mode, true = Cards Writing
+    // Mode. It is set by the deck-choice tiles and by the Import type chooser, reset to false
+    // whenever the Home screen shows (effect below), and read by every card screen to filter
+    // cards by mode (see activeCardMode / cardMode). writeInput / writeWrongCount /
+    // writeRevealed are the per-card typing state — reset for every new card by the
+    // options-regeneration effect.
     const [writeMode, setWriteMode] = useState(false);
     const [writeInput, setWriteInput] = useState('');
     const [writeWrongCount, setWriteWrongCount] = useState(0);
@@ -1813,6 +1916,12 @@ export default function FlashcardDrillApp() {
         if (view === 'home')
             setWriteMode(false);
     }, [view]);
+    // [Separate card sets — 2026-12-07] A parsed import preview belongs to ONE mode. If the mode
+    // flips (e.g. Import -> Cards MCQ Mode, back, then Cards Writing Mode) a leftover preview from the
+    // other mode must not be shown or committed, so it is cleared whenever writeMode changes.
+    useEffect(() => {
+        setParsedPreview(null);
+    }, [writeMode]);
     // regenerate options whenever we land on a new question.
     // Deliberately reads cardsRef.current instead of depending on `cards` —
     // handleOptionClick now persists a miss to `cards` immediately (see
@@ -1829,11 +1938,14 @@ export default function FlashcardDrillApp() {
         const card = cardsRef.current.find((c) => c.id === id);
         if (!card)
             return;
-        const opts = shuffle([
+        // [Separate card sets — 2026-12-07] A Writing card has no distractors, so it gets no
+        // options at all (the typing box is shown instead — see writingEl).
+        const dis = card.distractors || [];
+        const opts = cardMode(card) === 'writing' ? [] : shuffle([
             { text: card.correctAnswer, correct: true },
-            { text: card.distractors[0], correct: false },
-            { text: card.distractors[1], correct: false },
-            { text: card.distractors[2], correct: false },
+            { text: dis[0], correct: false },
+            { text: dis[1], correct: false },
+            { text: dis[2], correct: false },
         ]);
         setCurrentOptions(opts);
         setFirstAttempt(true);
@@ -2235,6 +2347,18 @@ export default function FlashcardDrillApp() {
             }, 400);
         }
     }
+    // ===== [Previous change — Cards Writing Mode] ANSWERING A WRITING CARD =====
+    // normalizeAnswer: makes a typed answer and the stored answer comparable — lower-cases,
+    // collapses runs of spaces, trims, and drops ONE trailing . , ; : ! ? — so "delhi." matches
+    // "Delhi". Spelling still has to be exact ("Delli" is wrong). To make matching looser or
+    // stricter, change this one function.
+    // handleWriteSubmit: runs on Enter / the Check button. wrongSoFar (0, 1, 2) is how many wrong
+    // tries this card has had. A right answer maps wrongSoFar -> outcome: 0 'strong', 1 'good',
+    // 2 'weak'. A wrong answer on the 3rd try (wrongSoFar >= 2) is 'incorrect' and reveals the
+    // answer. settle() records the outcome in sessionResults (no time: elapsedSeconds is null)
+    // and — only when sessionAffectsProgress (Review Due) — saves sr + difficulty. A card with an
+    // explanation pauses on the solution screen only if it needed more than one try; a clean
+    // first-try answer always auto-advances. The 350ms / 400ms timeouts are the green / red flash.
     function normalizeAnswer(s) {
         return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.,;:!?]+$/, '');
     }
@@ -2310,16 +2434,23 @@ export default function FlashcardDrillApp() {
         setParsedPreview(null);
         setView('deckChoice');
     }
+    // [Separate card sets — 2026-12-07] Parses with the rules of whichever card set you are
+    // importing into: Writing Mode -> 1 or 2 @ lines; MCQ Mode -> 4 or 5 @ lines.
     function handleImportParse() {
-        setParsedPreview(parseCards(importText));
+        setParsedPreview(parseCards(importText, writeMode ? 'writing' : 'mcq'));
     }
     // commitImport: the "Import" button — parses pasted text into real cards and adds them to the selected deck.
     function commitImport() {
         if (!parsedPreview || parsedPreview.cards.length === 0 || !selectedDeckId)
             return;
-        const withMeta = parsedPreview.cards.map((c) => ({ ...c, deckId: selectedDeckId, sr: defaultSr(), difficulty: 'good', updatedAt: Date.now() }));
+        // [Separate card sets — 2026-12-07] importCardMode comes from the parsed cards themselves, so
+        // exactly what was previewed is what gets saved. "Replace" only removes this deck's cards
+        // of the SAME mode — importing Writing cards with Replace never deletes the deck's MCQ
+        // cards, and vice versa.
+        const importCardMode = cardMode(parsedPreview.cards[0]);
+        const withMeta = parsedPreview.cards.map((c) => ({ ...c, mode: importCardMode, deckId: selectedDeckId, sr: defaultSr(), difficulty: 'good', updatedAt: Date.now() }));
         const next = importMode === 'replace'
-            ? [...cards.filter((c) => c.deckId !== selectedDeckId), ...withMeta]
+            ? [...cards.filter((c) => !(c.deckId === selectedDeckId && cardMode(c) === importCardMode)), ...withMeta]
             : [...cards, ...withMeta];
         persistCards(next);
         triggerAutoBackup({ cards: true, deckId: selectedDeckId }, undefined, next);
@@ -2406,10 +2537,12 @@ export default function FlashcardDrillApp() {
     function updateDeckThinkTime(deckId, strongOffsetSec, goodOffsetSec) {
         const clamp = (n) => Math.max(0, Math.min(1200, Number.isFinite(n) ? n : 0));
         const nextDecks = decks.map((d) => d.id === deckId ? { ...d, strongOffsetSec: clamp(strongOffsetSec), goodOffsetSec: clamp(goodOffsetSec) } : d);
-        const nextCards = cards.map((c) => (c.deckId === deckId ? { ...c, sr: defaultSr(), difficulty: 'good', updatedAt: Date.now() } : c));
+        // [Separate card sets — 2026-12-07] Think time is about answer SPEED, and Writing cards have
+        // no timing — so only this deck's MCQ cards are reset. Writing cards keep their progress.
+        const nextCards = cards.map((c) => (c.deckId === deckId && cardMode(c) === 'mcq' ? { ...c, sr: defaultSr(), difficulty: 'good', updatedAt: Date.now() } : c));
         persistDecks(nextDecks);
         persistCards(nextCards);
-        setEditZoneNotice(googleSignedIn ? 'Think time updated and deck progress reset. Back up manually to save this on Drive.' : 'Think time updated and deck progress reset.');
+        setEditZoneNotice(googleSignedIn ? 'Think time updated and MCQ card progress reset (Writing cards untouched). Back up manually to save this on Drive.' : 'Think time updated and MCQ card progress reset (Writing cards untouched).');
     }
     // updateDeckPracticeOrder: the Practice Order dropdown on the Deck screen, just
     // below "Spaced Repetition · MCQ". Unlike updateDeckThinkTime above, this DOES
@@ -2430,12 +2563,13 @@ export default function FlashcardDrillApp() {
         const inCategory = (d) => (isUncategorized ? !d.category || !d.category.trim() : d.category === categoryKey);
         const affectedDeckIds = new Set(decks.filter(inCategory).map((d) => d.id));
         const nextDecks = decks.map((d) => affectedDeckIds.has(d.id) ? { ...d, strongOffsetSec: clamp(strongOffsetSec), goodOffsetSec: clamp(goodOffsetSec) } : d);
-        const nextCards = cards.map((c) => (affectedDeckIds.has(c.deckId) ? { ...c, sr: defaultSr(), difficulty: 'good', updatedAt: Date.now() } : c));
+        // [Separate card sets — 2026-12-07] MCQ cards only — same reason as updateDeckThinkTime.
+        const nextCards = cards.map((c) => (affectedDeckIds.has(c.deckId) && cardMode(c) === 'mcq' ? { ...c, sr: defaultSr(), difficulty: 'good', updatedAt: Date.now() } : c));
         persistDecks(nextDecks);
         persistCards(nextCards);
         setEditZoneNotice(googleSignedIn
-            ? `Think time updated for ${affectedDeckIds.size} deck${affectedDeckIds.size !== 1 ? 's' : ''} and their progress reset. Back up manually to save this on Drive.`
-            : `Think time updated for ${affectedDeckIds.size} deck${affectedDeckIds.size !== 1 ? 's' : ''} and their progress reset.`);
+            ? `Think time updated for ${affectedDeckIds.size} deck${affectedDeckIds.size !== 1 ? 's' : ''} and their MCQ card progress reset. Back up manually to save this on Drive.`
+            : `Think time updated for ${affectedDeckIds.size} deck${affectedDeckIds.size !== 1 ? 's' : ''} and their MCQ card progress reset.`);
     }
     // beginEditCard / saveEditCard: the pencil icon in Edit Zone's card list.
     // Editing re-parses the card through parseCards (same rules as Import),
@@ -2450,18 +2584,24 @@ export default function FlashcardDrillApp() {
         setEditingCardDraft('');
         setEditingCardError('');
     }
+    // [Separate card sets — 2026-12-07] The edit is parsed with the card's OWN mode, so an MCQ card
+    // still needs 4 or 5 @ lines and a Writing card needs 1 or 2. A card can never change mode here.
     function saveEditCard() {
-        const { cards: parsed, errors } = parseCards(editingCardDraft);
+        const editedCard = cards.find((c) => c.id === editingCardId) || {};
+        const editMode = cardMode(editedCard);
+        const { cards: parsed, errors } = parseCards(editingCardDraft, editMode);
         if (errors.length) {
             setEditingCardError(errors[0]);
             return;
         }
         if (parsed.length !== 1) {
-            setEditingCardError('Edit one card at a time — needs exactly one $question with 4 or 5 @ lines.');
+            setEditingCardError(editMode === 'writing'
+                ? 'Edit one card at a time — needs exactly one $question with 1 or 2 @ lines.'
+                : 'Edit one card at a time — needs exactly one $question with 4 or 5 @ lines.');
             return;
         }
         const p = parsed[0];
-        const editedDeckId = (cards.find((c) => c.id === editingCardId) || {}).deckId;
+        const editedDeckId = editedCard.deckId;
         const nextCards = cards.map((c) => c.id === editingCardId
             ? { ...c, question: p.question, correctAnswer: p.correctAnswer, distractors: p.distractors, hint: p.hint, solution: p.solution, difficulty: 'good', updatedAt: Date.now() }
             : c);
@@ -2595,7 +2735,14 @@ export default function FlashcardDrillApp() {
     }
     const today = todayStr();
     const categories = Array.from(new Set(decks.map((d) => d.category).filter(Boolean)));
-    const totalDue = cards.filter((c) => c.sr && c.sr.due <= today).length;
+    // [Separate card sets — 2026-12-07] totalDue (Home ring, "Review All Due", sidebar Due) counts
+    // MCQ cards ONLY. Writing cards are reviewed inside each deck's Cards Writing Mode, so they
+    // get their own count (totalWritingDue, shown as a chip on Home).
+    const totalDue = cards.filter((c) => cardMode(c) === 'mcq' && c.sr && c.sr.due <= today).length;
+    const totalWritingDue = cards.filter((c) => cardMode(c) === 'writing' && c.sr && c.sr.due <= today).length;
+    // activeCardMode: the card set the open deck screens are showing. Every deck screen below
+    // (Deck, Practice All, Practice by Difficulty, Sheet, Import) filters with it.
+    const activeCardMode = writeMode ? 'writing' : 'mcq';
     const selectedDeck = decks.find((d) => d.id === selectedDeckId) || null;
     const currentCard = view === 'practice' && cycleOrder.length ? cards.find((c) => c.id === cycleOrder[cardPos]) : null;
     const COLORS = darkMode ? COLORS_DARK : COLORS_LIGHT;
@@ -2644,7 +2791,8 @@ export default function FlashcardDrillApp() {
         const homeNoticeColor = driveNotice?.tone === 'error' ? COLORS.red : driveNotice?.tone === 'success' ? COLORS.green : COLORS.mustardText;
         const homeNoticeBg = driveNotice?.tone === 'error' ? COLORS.redBg : driveNotice?.tone === 'success' ? COLORS.greenBg : COLORS.mustardBg;
         const totalNotesDue = notes.filter((n) => n.sr && n.sr.due <= today).length;
-        const totalCardsAll = cards.length;
+        // [Separate card sets — 2026-12-07] The ring + hero count MCQ cards only (see totalDue).
+        const totalCardsAll = cards.filter((c) => cardMode(c) === 'mcq').length;
         const RING_R = 52;
         const RING_C = 2 * Math.PI * RING_R;
         const caughtUpFraction = totalCardsAll > 0 ? Math.max(0, (totalCardsAll - totalDue) / totalCardsAll) : 1;
@@ -2673,21 +2821,26 @@ export default function FlashcardDrillApp() {
             totalNotesDue > 0 && (React.createElement("div", { className: "flex items-center gap-1.5 rounded-full px-3 py-1.5 shrink-0 whitespace-nowrap", style: { backgroundColor: COLORS.notesAccentBg } },
                 React.createElement(BookOpen, { size: 12, style: { color: COLORS.notesAccent } }),
                 React.createElement("span", { style: { ...monoStyle, color: COLORS.notesAccent }, className: "text-xs font-bold" }, totalNotesDue),
-                React.createElement("span", { style: { ...monoStyle, color: COLORS.notesAccent }, className: "text-xs" }, "notes due")))));
+                React.createElement("span", { style: { ...monoStyle, color: COLORS.notesAccent }, className: "text-xs" }, "notes due"))),
+            totalWritingDue > 0 && (React.createElement("div", { className: "flex items-center gap-1.5 rounded-full px-3 py-1.5 shrink-0 whitespace-nowrap", style: { backgroundColor: COLORS.cardsAccentBg } },
+                React.createElement(Pencil, { size: 12, style: { color: COLORS.cardsAccent } }),
+                React.createElement("span", { style: { ...monoStyle, color: COLORS.cardsAccent }, className: "text-xs font-bold" }, totalWritingDue),
+                React.createElement("span", { style: { ...monoStyle, color: COLORS.cardsAccent }, className: "text-xs" }, "writing due")))));
         const heroEl = (React.createElement("div", { className: "flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-8" },
             React.createElement("div", { className: "flex items-center gap-4 lg:gap-6" },
                 ringEl,
                 React.createElement("div", { className: "flex flex-col gap-2 min-w-0" },
                     React.createElement("div", null,
                         React.createElement("h1", { style: { ...fontStyle, color: COLORS.ink }, className: "text-xl lg:text-3xl font-bold" }, greeting),
-                        React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs lg:text-sm mt-0.5" }, decks.length === 0 ? 'Create your first deck to get started' : totalDue > 0 ? `${totalDue} card${totalDue !== 1 ? 's' : ''} ready across ${decks.length} deck${decks.length !== 1 ? 's' : ''}` : 'Everything reviewed \u2014 nice work')),
+                        React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs lg:text-sm mt-0.5" }, decks.length === 0 ? 'Create your first deck to get started' : totalDue > 0 ? `${totalDue} MCQ card${totalDue !== 1 ? 's' : ''} ready across ${decks.length} deck${decks.length !== 1 ? 's' : ''}` : 'Everything reviewed \u2014 nice work')),
                     statChipsEl)),
             React.createElement("button", { onClick: () => {
-                    const dueIds = cards.filter((c) => c.sr && c.sr.due <= today).map((c) => c.id);
+                    // [Separate card sets — 2026-12-07] MCQ cards only; Writing cards are reviewed inside a deck.
+                    const dueIds = cards.filter((c) => cardMode(c) === 'mcq' && c.sr && c.sr.due <= today).map((c) => c.id);
                     beginSession(dueIds, 'home', 'All Decks \u00B7 Due');
                 }, disabled: totalDue === 0, style: { backgroundColor: totalDue > 0 ? COLORS.accent : COLORS.disabledBg, ...fontStyle }, className: "w-full lg:w-auto lg:ml-auto rounded-xl py-3 px-6 text-white font-bold tracking-wide flex items-center justify-center gap-2 transition-transform active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-offset-2 lg:py-4 lg:text-base lg:rounded-2xl" },
                 React.createElement(RefreshCw, { size: 16 }),
-                "Review All Due (", totalDue, ")")));
+                "Review All Due \u00B7 MCQ (", totalDue, ")")));
         const noticeEl = driveNotice && (React.createElement("div", { className: "rounded-lg border-2 px-3 py-2 flex items-start gap-2", style: { borderColor: homeNoticeColor, backgroundColor: homeNoticeBg } },
             driveNotice.tone === 'error' ? (React.createElement(AlertTriangle, { size: 16, style: { color: homeNoticeColor }, className: "shrink-0 mt-0.5" })) : (React.createElement(Check, { size: 16, style: { color: homeNoticeColor }, className: "shrink-0 mt-0.5" })),
             React.createElement("span", { style: { ...fontStyle, color: homeNoticeColor }, className: "text-xs leading-relaxed" }, driveNotice.text)));
@@ -2715,17 +2868,25 @@ export default function FlashcardDrillApp() {
             "No decks match \"", searchQuery, "\".")) : (React.createElement("div", { className: "flex flex-col gap-4 mt-1 lg:gap-6" }, categoryKeys.map((cat) => (React.createElement("div", { key: cat, className: "flex flex-col gap-2" },
             activeCategory === 'All' && (React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs tracking-widest uppercase" }, cat)),
             React.createElement("div", { className: "grid grid-cols-1 gap-2 lg:grid-cols-2 lg:gap-3 xl:grid-cols-3" }, grouped[cat].map((deck) => {
-                const deckCards = cards.filter((c) => c.deckId === deck.id);
+                // [Separate card sets — 2026-12-07] deckCards = this deck's MCQ cards, deckCardsWriting =
+                // its Writing cards (two separate sets). The pill + progress bar describe the whole deck
+                // (both sets together); the icon line below shows each set on its own.
+                const deckCards = cards.filter((c) => c.deckId === deck.id && cardMode(c) === 'mcq');
+                const deckCardsWriting = cards.filter((c) => c.deckId === deck.id && cardMode(c) === 'writing');
                 const deckNotes = notes.filter((n) => n.deckId === deck.id);
                 const dueCount = deckCards.filter((c) => c.sr && c.sr.due <= today).length;
+                const writingDueCount = deckCardsWriting.filter((c) => c.sr && c.sr.due <= today).length;
                 const noteDueCount = deckNotes.filter((n) => n.sr && n.sr.due <= today).length;
-                const empty = deckCards.length === 0;
-                const pillLabel = empty ? 'empty' : dueCount > 0 ? `${dueCount} due` : 'up to date';
-                const pillColor = empty ? COLORS.inkFaint : dueCount > 0 ? COLORS.mustard : COLORS.green;
-                const pillBg = empty ? COLORS.rule : dueCount > 0 ? COLORS.mustardBg : COLORS.greenBg;
+                const deckCardsAny = deckCards.length + deckCardsWriting.length;
+                const deckDueAny = dueCount + writingDueCount;
+                const empty = deckCardsAny === 0;
+                const pillLabel = empty ? 'empty' : deckDueAny > 0 ? `${deckDueAny} due` : 'up to date';
+                const pillColor = empty ? COLORS.inkFaint : deckDueAny > 0 ? COLORS.mustard : COLORS.green;
+                const pillBg = empty ? COLORS.rule : deckDueAny > 0 ? COLORS.mustardBg : COLORS.greenBg;
                 const cardsDueColor = deckCards.length === 0 ? COLORS.inkFaint : dueCount > 0 ? COLORS.mustard : COLORS.green;
+                const writingDueColor = deckCardsWriting.length === 0 ? COLORS.inkFaint : writingDueCount > 0 ? COLORS.mustard : COLORS.green;
                 const notesDueColor = deckNotes.length === 0 ? COLORS.inkFaint : noteDueCount > 0 ? COLORS.mustard : COLORS.green;
-                const readyPct = deckCards.length ? Math.round(((deckCards.length - dueCount) / deckCards.length) * 100) : 0;
+                const readyPct = deckCardsAny ? Math.round(((deckCardsAny - deckDueAny) / deckCardsAny) * 100) : 0;
                 return (React.createElement("button", { key: deck.id, onClick: () => {
                         setSelectedDeckId(deck.id);
                         setView('deckChoice');
@@ -2733,10 +2894,11 @@ export default function FlashcardDrillApp() {
                     React.createElement("div", { className: "flex items-center justify-between gap-2" },
                         React.createElement("div", { style: { ...fontStyle, color: COLORS.ink }, className: "font-bold lg:text-base" }, deck.name),
                         React.createElement("span", { style: { ...monoStyle, color: pillColor, backgroundColor: pillBg }, className: "text-xs px-2 py-1 rounded-full shrink-0" }, pillLabel)),
-                    React.createElement("div", { style: { ...monoStyle }, className: "text-xs flex items-center gap-3" },
+                    React.createElement("div", { style: { ...monoStyle }, className: "text-xs flex flex-wrap items-center gap-x-3 gap-y-1" },
                         React.createElement("span", { className: "flex items-center gap-1", style: { color: COLORS.cardsAccent } }, React.createElement(Layers, { size: 12 }), deckCards.length, React.createElement("span", { style: { color: cardsDueColor } }, " ", dueCount, " due")),
+                        React.createElement("span", { className: "flex items-center gap-1", style: { color: COLORS.cardsAccent } }, React.createElement(Pencil, { size: 12 }), deckCardsWriting.length, React.createElement("span", { style: { color: writingDueColor } }, " ", writingDueCount, " due")),
                         React.createElement("span", { className: "flex items-center gap-1", style: { color: COLORS.notesAccent } }, React.createElement(BookOpen, { size: 12 }), deckNotes.length, React.createElement("span", { style: { color: notesDueColor } }, " ", noteDueCount, " due"))),
-                    !empty && (React.createElement("div", { className: "h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } }, React.createElement("div", { className: "h-full rounded-full transition-all duration-500", style: { width: `${readyPct}%`, backgroundColor: dueCount > 0 ? COLORS.mustard : COLORS.green } })))));
+                    !empty && (React.createElement("div", { className: "h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } }, React.createElement("div", { className: "h-full rounded-full transition-all duration-500", style: { width: `${readyPct}%`, backgroundColor: deckDueAny > 0 ? COLORS.mustard : COLORS.green } })))));
             })))))));
         const driveEl = !googleSignedIn ? (React.createElement("button", { onClick: handleGoogleSignIn, disabled: driveBusy, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 text-sm font-bold py-2.5 mt-2 flex items-center justify-center gap-2 disabled:opacity-50 transition-transform active:scale-[0.98]" },
             React.createElement(Cloud, { size: 16 }),
@@ -2776,6 +2938,9 @@ export default function FlashcardDrillApp() {
         // see SECTION: DECK CHOICE) and after the Home screen's "Import" button
         // (via importOrigin='home'). Cards vs Notes, then (for whichever type)
         // a method chooser — Write/Upload for Cards, Paste/Upload for Notes.
+        // [Separate card sets — 2026-12-07] "Cards" is now two choices: Cards MCQ Mode and
+        // Cards Writing Mode. Tapping one sets writeMode (which also picks the import format
+        // and parser on the Import screen) and goes to the same Write/Upload chooser.
         // Nothing is parsed or saved on these screens; storage/Drive are only
         // touched once the user reaches Parse → Add to Deck (Cards) or
         // Parse & Save (Notes) on the screens these lead to.
@@ -2785,16 +2950,19 @@ export default function FlashcardDrillApp() {
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('home'), title: "Import" }),
             React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm px-1" }, "What are you importing?"),
-            React.createElement("button", { onClick: () => setView('importCardsChoice'), className: "w-full rounded-2xl border-2 p-6 flex flex-col items-center gap-1", style: { borderColor: COLORS.cardsAccent, backgroundColor: COLORS.cardsAccentBg } },
+            React.createElement("button", { onClick: () => { setWriteMode(false); setView('importCardsChoice'); }, className: "w-full rounded-2xl border-2 p-6 flex flex-col items-center gap-1", style: { borderColor: COLORS.cardsAccent, backgroundColor: COLORS.cardsAccentBg } },
                 React.createElement(Layers, { size: 22, style: { color: COLORS.cardsAccent } }),
-                React.createElement("span", { style: { ...fontStyle, color: COLORS.cardsAccent }, className: "text-lg font-bold" }, "Cards")),
+                React.createElement("span", { style: { ...fontStyle, color: COLORS.cardsAccent }, className: "text-lg font-bold" }, "Cards MCQ Mode")),
+            React.createElement("button", { onClick: () => { setWriteMode(true); setView('importCardsChoice'); }, className: "w-full rounded-2xl border-2 p-6 flex flex-col items-center gap-1", style: { borderColor: COLORS.cardsAccent, backgroundColor: COLORS.cardsAccentBg } },
+                React.createElement(Pencil, { size: 22, style: { color: COLORS.cardsAccent } }),
+                React.createElement("span", { style: { ...fontStyle, color: COLORS.cardsAccent }, className: "text-lg font-bold" }, "Cards Writing Mode")),
             React.createElement("button", { onClick: () => setView('importNotesChoice'), className: "w-full rounded-2xl border-2 p-6 flex flex-col items-center gap-1", style: { borderColor: COLORS.notesAccent, backgroundColor: COLORS.notesAccentBg } },
                 React.createElement(BookOpen, { size: 22, style: { color: COLORS.notesAccent } }),
                 React.createElement("span", { style: { ...fontStyle, color: COLORS.notesAccent }, className: "text-lg font-bold" }, "Notes"))));
     }
     else if (view === 'importCardsChoice') {
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
-            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('importChoice'), title: "Import Cards" }),
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('importChoice'), title: writeMode ? "Import Writing Cards" : "Import MCQ Cards" }),
             editZoneNotice && (React.createElement("div", { className: "rounded-lg border-2 px-3 py-2", style: { borderColor: COLORS.mustard, backgroundColor: COLORS.mustardBg } },
                 React.createElement("span", { style: { ...monoStyle, color: COLORS.mustardText }, className: "text-xs" }, editZoneNotice))),
             React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm px-1" }, "How do you want to add them?"),
@@ -2822,6 +2990,9 @@ export default function FlashcardDrillApp() {
         // =====================================================================
         // SECTION: IMPORT SCREEN  (search: SECTION: IMPORT SCREEN)
         // Paste-text box, Add/Replace mode toggle, live parsed-card preview.
+        // [Separate card sets — 2026-12-07] Shows the MCQ format ($ + 4-5 @) or the Writing
+        // format ($ + 1-2 @, no wrong options) depending on writeMode, and parses/saves
+        // into that card set only (see handleImportParse / commitImport).
         // =====================================================================
     }
     else if (view === 'import') {
@@ -2833,21 +3004,30 @@ export default function FlashcardDrillApp() {
         }
         else {
             content = (React.createElement("div", { className: "flex flex-col gap-4" },
-                React.createElement(BackHeader, { colors: COLORS, onBack: () => setView(importOrigin === 'home' ? 'importCardsChoice' : (selectedDeckId ? 'deck' : 'home')), title: "Import Questions" }),
+                React.createElement(BackHeader, { colors: COLORS, onBack: () => setView(importOrigin === 'home' ? 'importCardsChoice' : (selectedDeckId ? 'deck' : 'home')), title: writeMode ? "Import Writing Cards" : "Import MCQ Cards" }),
                 React.createElement("div", null,
                     React.createElement("label", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold block mb-1" }, "Deck"),
                     React.createElement("select", { value: selectedDeckId || '', onChange: (e) => setSelectedDeckId(e.target.value), style: { ...fontStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card }, className: "w-full rounded-lg border-2 px-3 py-2 focus:outline-none focus:ring-2" }, decks.map((d) => (React.createElement("option", { key: d.id, value: d.id },
                         d.name,
                         d.category ? ` — ${d.category}` : ''))))),
-                React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm" },
+                writeMode ? (React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm" },
+                    "Writing cards \u2014 one block per question. Start each with ",
+                    React.createElement("b", null, "$"),
+                    ", then one line starting with ",
+                    React.createElement("b", null, "@"),
+                    " for the answer, and an optional second ",
+                    React.createElement("b", null, "@"),
+                    " line for a hint. An optional line starting with ",
+                    React.createElement("b", null, "#"),
+                    " adds an explanation. No wrong options \u2014 you type the answer yourself.")) : (React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm" },
                     "One block per question. Start each with ",
                     React.createElement("b", null, "$"),
                     ", then exactly 4 or 5 lines starting with ",
                     React.createElement("b", null, "@"),
                     " \u2014 first is the correct answer, the optional 5th is a hint. An optional line starting with ",
                     React.createElement("b", null, "#"),
-                    " adds a solution/explanation, independent of the hint."),
-                React.createElement("textarea", { value: importText, onChange: (e) => { setImportText(e.target.value); setParsedPreview(null); }, placeholder: SAMPLE_TEXT, rows: 9, style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-xl border-2 p-3 text-xs leading-relaxed focus:outline-none focus:ring-2" }),
+                    " adds a solution/explanation, independent of the hint.")),
+                React.createElement("textarea", { value: importText, onChange: (e) => { setImportText(e.target.value); setParsedPreview(null); }, placeholder: writeMode ? SAMPLE_WRITING_TEXT : SAMPLE_TEXT, rows: 9, style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-xl border-2 p-3 text-xs leading-relaxed focus:outline-none focus:ring-2" }),
                 React.createElement("button", { onClick: handleImportParse, disabled: !importText.trim(), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold disabled:opacity-40" }, "Parse"),
                 parsedPreview && (React.createElement("div", { className: "rounded-xl border-2 p-3", style: { borderColor: parsedPreview.errors.length ? COLORS.red : COLORS.green, backgroundColor: COLORS.card } },
                     React.createElement("div", { style: { ...monoStyle, color: COLORS.ink }, className: "text-xs mb-2" },
@@ -2864,20 +3044,26 @@ export default function FlashcardDrillApp() {
                                 "Add to deck"),
                             React.createElement("label", { className: "flex items-center gap-1" },
                                 React.createElement("input", { type: "radio", checked: importMode === 'replace', onChange: () => setImportMode('replace') }),
-                                "Replace this deck's cards")),
-                        React.createElement("button", { onClick: commitImport, style: { backgroundColor: COLORS.green, ...fontStyle }, className: "w-full rounded-xl py-2.5 text-white font-bold" }, importMode === 'replace' ? 'Replace Deck Cards' : 'Add to Deck')))))));
+                                `Replace this deck's ${writeMode ? 'Writing' : 'MCQ'} cards`)),
+                        React.createElement("button", { onClick: commitImport, style: { backgroundColor: COLORS.green, ...fontStyle }, className: "w-full rounded-xl py-2.5 text-white font-bold" }, importMode === 'replace' ? `Replace ${writeMode ? 'Writing' : 'MCQ'} Cards` : 'Add to Deck')))))));
         }
         // =====================================================================
         // SECTION: DECK CHOICE  (search: SECTION: DECK CHOICE)
         // The Notes / Practice picker shown right after clicking a deck.
+        // [Separate card sets — 2026-12-07] Three tiles: "Cards MCQ Mode" (renamed from
+        // "Cards"), "Notes", and "Cards Writing Mode". The two card tiles count/show ONLY
+        // their own card set — MCQ and Writing cards never mix.
         // =====================================================================
     }
     else if (view === 'deckChoice' && selectedDeck) {
-        const deckCardsAll = cards.filter((c) => c.deckId === selectedDeck.id);
+        const deckMcqAll = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === 'mcq');
+        const deckWritingAll = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === 'writing');
         const deckNotesAll = notes.filter((n) => n.deckId === selectedDeck.id);
-        const dueCardCount = deckCardsAll.filter((c) => c.sr && c.sr.due <= today).length;
+        const dueMcqCount = deckMcqAll.filter((c) => c.sr && c.sr.due <= today).length;
+        const dueWritingCount = deckWritingAll.filter((c) => c.sr && c.sr.due <= today).length;
         const dueNoteCount = deckNotesAll.filter((n) => n.sr && n.sr.due <= today).length;
-        const cardReadyPct = deckCardsAll.length ? Math.round(((deckCardsAll.length - dueCardCount) / deckCardsAll.length) * 100) : 0;
+        const mcqReadyPct = deckMcqAll.length ? Math.round(((deckMcqAll.length - dueMcqCount) / deckMcqAll.length) * 100) : 0;
+        const writingReadyPct = deckWritingAll.length ? Math.round(((deckWritingAll.length - dueWritingCount) / deckWritingAll.length) * 100) : 0;
         const noteReadyPct = deckNotesAll.length ? Math.round(((deckNotesAll.length - dueNoteCount) / deckNotesAll.length) * 100) : 0;
         // choiceTile: shared Cards/Notes tile — reuses the same due-pill + thin
         // progress-bar language as Home's per-deck tiles (SECTION: HOME SCREEN)
@@ -2901,10 +3087,10 @@ export default function FlashcardDrillApp() {
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => { setSelectedDeckId(null); setView('home'); }, title: selectedDeck.name }),
             React.createElement("div", { className: "flex flex-col gap-3 mt-1 lg:grid lg:grid-cols-2 lg:gap-4 lg:mt-2" },
-                choiceTile({ Icon: Layers, label: 'Cards', noun: 'card', accent: COLORS.cardsAccent, accentBg: COLORS.cardsAccentBg, count: deckCardsAll.length, dueCount: dueCardCount, readyPct: cardReadyPct, onClick: () => { setWriteMode(false); setView('deck'); } }),
+                choiceTile({ Icon: Layers, label: 'Cards MCQ Mode', noun: 'card', accent: COLORS.cardsAccent, accentBg: COLORS.cardsAccentBg, count: deckMcqAll.length, dueCount: dueMcqCount, readyPct: mcqReadyPct, onClick: () => { setWriteMode(false); setView('deck'); } }),
                 choiceTile({ Icon: BookOpen, label: 'Notes', noun: 'note', accent: COLORS.notesAccent, accentBg: COLORS.notesAccentBg, count: deckNotesAll.length, dueCount: dueNoteCount, readyPct: noteReadyPct, onClick: () => setView('notes') }),
                 React.createElement("div", { className: "flex flex-col lg:col-span-2" },
-                    choiceTile({ Icon: Pencil, label: 'Cards Writing Mode', noun: 'card', accent: COLORS.cardsAccent, accentBg: COLORS.cardsAccentBg, count: deckCardsAll.length, dueCount: dueCardCount, readyPct: cardReadyPct, onClick: () => { setWriteMode(true); setView('deck'); } })))));
+                    choiceTile({ Icon: Pencil, label: 'Cards Writing Mode', noun: 'card', accent: COLORS.cardsAccent, accentBg: COLORS.cardsAccentBg, count: deckWritingAll.length, dueCount: dueWritingCount, readyPct: writingReadyPct, onClick: () => { setWriteMode(true); setView('deck'); } })))));
         // =====================================================================
         // SECTION: DECK VIEW  (search: SECTION: DECK VIEW)
         // Redesigned 2026-07-20: Review Due — the only action here that writes to
@@ -2914,6 +3100,9 @@ export default function FlashcardDrillApp() {
         // keep plain/unfilled styling: Flip Through, View as Sheet, Import More,
         // then Flashcards Race's Practice All/Practice by Difficulty. The Practice
         // Order dropdown lives inside primaryCardEl and sets selectedDeck.practiceOrder,
+        // [Separate card sets — 2026-12-07] Every card list on this screen (and on Practice All,
+        // Practice by Difficulty and Sheet) is filtered by activeCardMode, so this screen only ever
+        // shows the cards of the mode you tapped on Deck Choice — never both sets together.
         // which Review Due, Flip Through, and View as Sheet all read (defaults to
         // 'random' when unset). Practice All · MCQ and Practice by Difficulty each
         // have their own ephemeral, never-saved order picker (raceOrderChoice) —
@@ -2922,7 +3111,7 @@ export default function FlashcardDrillApp() {
         // =====================================================================
     }
     else if (view === 'deck' && selectedDeck) {
-        const deckCards = cards.filter((c) => c.deckId === selectedDeck.id);
+        const deckCards = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode);
         const dueCards = deckCards.filter((c) => c.sr && c.sr.due <= today);
         const deckOrder = selectedDeck.practiceOrder || 'random';
         const readyPct = deckCards.length ? Math.round(((deckCards.length - dueCards.length) / deckCards.length) * 100) : 0;
@@ -2958,7 +3147,7 @@ export default function FlashcardDrillApp() {
                     setEditingCardId(null);
                     setEditingCardDraft('');
                     setConfirmDeleteCardId(null);
-                }, title: writeMode ? `${selectedDeck.name} \u00B7 Writing` : selectedDeck.name }),
+                }, title: writeMode ? `${selectedDeck.name} \u00B7 Writing` : `${selectedDeck.name} \u00B7 MCQ` }),
             React.createElement("div", { className: "flex flex-col gap-1.5 -mt-2" },
                 React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" },
                     selectedDeck.category || 'Uncategorized',
@@ -2981,7 +3170,7 @@ export default function FlashcardDrillApp() {
                 React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs tracking-widest uppercase" }, writeMode ? "Practice \u00B7 No Scheduling Impact" : "Flashcards Race \u00B7 No Scheduling Impact"),
                 raceRowEl),
             React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs text-center px-2" }, "Go to Settings for Editing or Deleting Decks or Categories."),
-            deckCards.length === 0 && (React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm px-1" }, "This deck is empty \u2014 import cards to start practicing."))));
+            deckCards.length === 0 && (React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm px-1" }, writeMode ? "No Writing cards in this deck yet \u2014 import some to start practicing." : "No MCQ cards in this deck yet \u2014 import some to start practicing."))));
         // =====================================================================
         // SECTION: NOTES LIST  (search: SECTION: NOTES LIST)
         // Deck > Notes. Sort dropdown (5 options), Import button, list of notes.
@@ -3173,7 +3362,7 @@ export default function FlashcardDrillApp() {
         // =====================================================================
     }
     else if (view === 'sheet' && selectedDeck) {
-        const baseIds = sheetFilterIds || cards.filter((c) => c.deckId === selectedDeck.id).map((c) => c.id);
+        const baseIds = sheetFilterIds || cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode).map((c) => c.id);
         const sheetIds = orderPool(baseIds, selectedDeck.practiceOrder || 'random', cards);
         content = (React.createElement("div", { className: "flex flex-col gap-4" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('deck'), title: `${selectedDeck.name} · Sheet` }),
@@ -3207,7 +3396,7 @@ export default function FlashcardDrillApp() {
         // =====================================================================
     }
     else if (view === 'difficultyTiers' && selectedDeck) {
-        const deckCards = cards.filter((c) => c.deckId === selectedDeck.id);
+        const deckCards = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode);
         const tierCards = { strong: [], good: [], weak: [], incorrect: [] };
         deckCards.forEach((c) => {
             const d = ['strong', 'weak', 'incorrect'].includes(c.difficulty) ? c.difficulty : 'good';
@@ -3235,7 +3424,7 @@ export default function FlashcardDrillApp() {
         // =====================================================================
     }
     else if (view === 'difficultyModes' && selectedDeck) {
-        const deckCards = cards.filter((c) => c.deckId === selectedDeck.id);
+        const deckCards = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode);
         const tierLabel = { strong: 'Strong Cards', good: 'Good Cards', weak: 'Weak Cards', incorrect: 'Incorrect Cards' }[selectedDifficultyTier] || '';
         const tierIds = deckCards
             .filter((c) => (['strong', 'weak', 'incorrect'].includes(c.difficulty) ? c.difficulty : 'good') === selectedDifficultyTier)
@@ -3263,7 +3452,7 @@ export default function FlashcardDrillApp() {
         // =====================================================================
     }
     else if (view === 'practiceAllModes' && selectedDeck) {
-        const deckCards = cards.filter((c) => c.deckId === selectedDeck.id);
+        const deckCards = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode);
         const poolIds = deckCards.map((c) => c.id);
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('deck'), title: `${selectedDeck.name} · Practice All` }),
@@ -3274,7 +3463,7 @@ export default function FlashcardDrillApp() {
                 " \u00B7 study only, no scheduling or backup impact"),
             React.createElement(PracticeOrderSelect, { colors: COLORS, fontStyle: monoStyle, value: raceOrderChoice, onChange: setRaceOrderChoice }),
             React.createElement("button", { onClick: () => beginSession(poolIds, 'practiceAllModes', selectedDeck.name, false, raceOrderChoice), disabled: poolIds.length === 0, style: { backgroundColor: poolIds.length ? COLORS.accent : COLORS.disabledBg, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide disabled:opacity-60" }, "Normal Practice"),
-            React.createElement("button", { onClick: () => !writeMode && goToRaceSetup(poolIds, selectedDeck.name, 'practiceAllModes', raceOrderChoice), disabled: poolIds.length === 0, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold tracking-wide disabled:opacity-50" }, "Race")));
+            !writeMode && React.createElement("button", { onClick: () => goToRaceSetup(poolIds, selectedDeck.name, 'practiceAllModes', raceOrderChoice), disabled: poolIds.length === 0, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold tracking-wide disabled:opacity-50" }, "Race")));
     }
     else if (view === 'raceSetup') {
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
@@ -3538,7 +3727,12 @@ export default function FlashcardDrillApp() {
                 React.createElement("input", { type: "text", value: editZoneQuery, onChange: (e) => setEditZoneQuery(e.target.value), placeholder: "Search decks\u2026", style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-lg border-2 pl-8 pr-3 py-2 text-sm focus:outline-none focus:ring-2" })),
             React.createElement("div", { className: "flex flex-col gap-2" },
                 filteredDecks.map((d) => {
-                    const count = cards.filter((c) => c.deckId === d.id).length;
+                    // [Separate card sets — 2026-12-07] count = all of this deck's cards (used by the
+                    // delete warning); mcqCount / writingCount are the two sets shown separately.
+                    const deckCardList = cards.filter((c) => c.deckId === d.id);
+                    const count = deckCardList.length;
+                    const mcqCount = deckCardList.filter((c) => cardMode(c) === 'mcq').length;
+                    const writingCount = count - mcqCount;
                     return (React.createElement("div", { key: d.id, className: "rounded-lg border p-3", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } }, renamingDeckId === d.id ? (React.createElement("div", { className: "flex flex-col gap-2" },
                         React.createElement("input", { type: "text", value: renameDeckDraft, onChange: (e) => setRenameDeckDraft(e.target.value), style: { ...fontStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-lg border-2 px-3 py-2 text-sm focus:outline-none focus:ring-2" }),
                         React.createElement("div", { className: "flex gap-2" },
@@ -3558,9 +3752,8 @@ export default function FlashcardDrillApp() {
                         React.createElement("button", { onClick: () => { setEditZoneDeckId(d.id); setEditZoneQuery(''); setEditZoneLevel('cards'); }, className: "flex-1 text-left" },
                             React.createElement("span", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold" }, d.name),
                             React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs block" },
-                                count,
-                                " card",
-                                count !== 1 ? 's' : '')),
+                                `${mcqCount} MCQ card${mcqCount !== 1 ? 's' : ''}`,
+                                writingCount > 0 ? ` \u00B7 ${writingCount} Writing card${writingCount !== 1 ? 's' : ''}` : '')),
                         React.createElement("button", { onClick: () => {
                                 setThinkTimeDeckId(d.id);
                                 setThinkTimeCategoryKey(null);
@@ -3592,7 +3785,8 @@ export default function FlashcardDrillApp() {
         const goodNum = Math.max(0, Math.min(1200, parseInt(thinkTimeGoodDraft, 10) || 0));
         const screenTitle = isCategoryMode ? `${thinkTimeCategoryKey} · Think Time` : ttDeck ? `${ttDeck.name} · Think Time` : 'Think Time';
         const scopeNote = isCategoryMode ? 'every deck in this category' : 'this deck only';
-        const resetNote = isCategoryMode ? "resets every deck's progress in this category" : "resets this deck's progress";
+        // [Separate card sets — 2026-12-07] Think time only resets MCQ cards (Writing has no timing).
+        const resetNote = isCategoryMode ? "resets MCQ card progress for every deck in this category" : "resets this deck's MCQ card progress";
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => setEditZoneLevel(isCategoryMode ? 'categories' : 'decks'), title: screenTitle }),
             React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs -mt-1" },
@@ -3681,7 +3875,13 @@ export default function FlashcardDrillApp() {
     }
     else if (view === 'editZone' && editZoneLevel === 'cards') {
         const zoneDeck = decks.find((d) => d.id === editZoneDeckId);
-        const deckCardsHere = cards.filter((c) => c.deckId === editZoneDeckId);
+        // [Separate card sets — 2026-12-07] Edit Zone lists both sets for the deck, MCQ cards first
+        // then Writing cards (each Writing card carries a small WRITING badge). Editing a card
+        // uses that card's own format — see saveEditCard.
+        const deckCardsHere = [
+            ...cards.filter((c) => c.deckId === editZoneDeckId && cardMode(c) === 'mcq'),
+            ...cards.filter((c) => c.deckId === editZoneDeckId && cardMode(c) === 'writing'),
+        ];
         const q = editZoneQuery.trim().toLowerCase();
         const filteredCards = deckCardsHere.filter((c) => !q || c.question.toLowerCase().includes(q));
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
@@ -3707,6 +3907,7 @@ export default function FlashcardDrillApp() {
                             React.createElement("span", { style: { ...monoStyle, color: COLORS.ink }, className: "mr-1" },
                                 i + 1,
                                 "."),
+                            cardMode(c) === 'writing' && (React.createElement("span", { style: { ...monoStyle, color: COLORS.cardsAccent, backgroundColor: COLORS.cardsAccentBg }, className: "text-xs rounded-full px-2 py-0.5 mr-1.5" }, "WRITING")),
                             React.createElement(MathText, { text: c.question })),
                         React.createElement("div", { className: "flex gap-1 shrink-0" },
                             React.createElement("button", { onClick: () => beginEditCard(c), style: { color: COLORS.ink }, className: "p-1" },
@@ -3723,6 +3924,13 @@ export default function FlashcardDrillApp() {
                 filteredCards.length === 0 && (React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs text-center py-4" }, "No cards match.")))));
         // =====================================================================
         // SECTION: PRACTICE MCQ SCREEN  (search: SECTION: PRACTICE MCQ SCREEN)
+        // [Previous change — Cards Writing Mode] The same screen also runs Writing Mode. Where MCQ
+        // shows A/B/C/D options, a Writing card shows writingEl instead: an "Oops!" banner after a
+        // wrong try, a text box (Enter or Check submits — handleWriteSubmit), and after 3 wrong
+        // tries the correct answer + explanation with a Next button. The hint eye icon works the
+        // same for both. [2026-12-07] isWritingCard now comes from the CARD's own mode (not from
+        // writeMode), so a Writing card always gets the typing box and an MCQ card always gets
+        // options, whatever screen the session was started from.
         // The question card, A/B/C/D options, hint reveal, cycle/round/allClear
         // checkpoint screens. Correct/wrong flash colors: COLORS.flashGreenBg /
         // COLORS.flashRedBg. Option spacing: the "gap-3" className below.
@@ -3749,7 +3957,8 @@ export default function FlashcardDrillApp() {
             const progress = cycleOrder.length ? (cardPos / cycleOrder.length) * 100 : 0;
             const raceUrgent = raceActive && raceSecondsLeft <= 10;
             const answered = flashCorrectIdx !== null || flashWrongIdx !== null;
-                        const writingEl = writeMode ? (React.createElement("div", { className: "flex flex-col gap-3" },
+            const isWritingCard = cardMode(currentCard) === 'writing';
+            const writingEl = isWritingCard ? (React.createElement("div", { className: "flex flex-col gap-3" },
                 writeRevealed ? (React.createElement("div", { className: "flex flex-col gap-3" },
                     React.createElement("div", { className: "rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.green, backgroundColor: COLORS.greenBg } },
                         React.createElement("div", { style: { ...monoStyle, color: COLORS.green }, className: "text-xs uppercase tracking-widest mb-1" }, "Correct answer"),
@@ -3796,7 +4005,7 @@ export default function FlashcardDrillApp() {
                     React.createElement("div", { className: "rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.solution, backgroundColor: COLORS.solutionBg } },
                         React.createElement("div", { style: { ...monoStyle, color: COLORS.solutionText }, className: "text-xs uppercase tracking-widest mb-1" }, "Solution"),
                         React.createElement(MathText, { text: currentCard.solution, style: { ...fontStyle, color: COLORS.solutionText }, className: "text-sm leading-relaxed block" })),
-                    React.createElement("button", { onClick: continueAfterSolution, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide transition-transform duration-200 active:scale-[0.98]" }, nextButtonLabel()))) : writeMode ? writingEl : (React.createElement("div", { className: "flex flex-col gap-3" }, currentOptions.map((opt, i) => {
+                    React.createElement("button", { onClick: continueAfterSolution, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide transition-transform duration-200 active:scale-[0.98]" }, nextButtonLabel()))) : isWritingCard ? writingEl : (React.createElement("div", { className: "flex flex-col gap-3" }, currentOptions.map((opt, i) => {
                     const isWrong = flashWrongIdx === i;
                     const isRight = flashCorrectIdx === i;
                     return (React.createElement("button", { key: i, onClick: () => handleOptionClick(i), disabled: flashCorrectIdx !== null || (raceActive && flashWrongIdx !== null), className: `w-full text-left rounded-xl border-2 px-4 py-3 flex items-center gap-3 shadow-sm transition-all duration-150 focus:outline-none focus:ring-2 active:scale-[0.98] ${!answered ? 'lg:hover:-translate-y-0.5 lg:hover:shadow-md' : ''} ${isWrong ? 'animate-shake' : ''}`, style: {
@@ -4348,6 +4557,10 @@ function SessionSummaryScreen({ colors: COLORS, cards, sessionPoolIds, sessionRe
             outcome: result && result.outcome ? result.outcome : (raceMode ? 'neverReached' : 'good'),
         };
     });
+    // [Separate card sets — 2026-12-07] Writing Mode has no timing, so when no card in this
+    // session has a time the list is headed "Cards" instead of "Time per card".
+    const noTimings = !raceMode && items.length > 0 && items.every((it) => it.elapsedSeconds == null);
+    const perCardLabel = noTimings ? 'Cards' : 'Time per card';
     const counts = {};
     tiers.forEach((t) => { counts[t.key] = 0; });
     items.forEach((it) => { counts[it.outcome] = (counts[it.outcome] || 0) + 1; });
@@ -4369,7 +4582,7 @@ function SessionSummaryScreen({ colors: COLORS, cards, sessionPoolIds, sessionRe
                         React.createElement("span", { style: { fontFamily: "'Space Mono', monospace", color: t.color }, className: "text-sm font-bold" }, counts[t.key])),
                     React.createElement("div", { className: "h-1 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } }, React.createElement("div", { className: "h-full rounded-full transition-all duration-300", style: { width: `${tierPct}%`, backgroundColor: t.color } }))));
             }))),
-        React.createElement("div", { style: { fontFamily: "'Space Mono', monospace", color: COLORS.inkFaint }, className: "text-xs uppercase tracking-widest" }, filterTier ? `Time per card \u00B7 ${tiers.find((t) => t.key === filterTier).label}` : "Time per card"),
+        React.createElement("div", { style: { fontFamily: "'Space Mono', monospace", color: COLORS.inkFaint }, className: "text-xs uppercase tracking-widest" }, filterTier ? `${perCardLabel} \u00B7 ${tiers.find((t) => t.key === filterTier).label}` : perCardLabel),
         React.createElement("div", { className: "flex flex-col gap-2" }, visibleItems.map((it) => {
             const tier = tiers.find((t) => t.key === it.outcome) || tiers[1];
             return (React.createElement("div", { key: it.id, className: "rounded-xl border-2 px-4 py-3.5 shadow-sm", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
