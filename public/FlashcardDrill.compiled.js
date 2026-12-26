@@ -2966,7 +2966,7 @@ export default function FlashcardDrillApp() {
             driveNotice.tone === 'error' ? (React.createElement(AlertTriangle, { size: 16, style: { color: homeNoticeColor }, className: "shrink-0 mt-0.5" })) : (React.createElement(Check, { size: 16, style: { color: homeNoticeColor }, className: "shrink-0 mt-0.5" })),
             React.createElement("span", { style: { ...fontStyle, color: homeNoticeColor }, className: "text-xs leading-relaxed" }, driveNotice.text)));
         const actionRowEl = (React.createElement("div", { className: "flex gap-2 lg:gap-3" },
-            React.createElement("button", { onClick: () => setView('newDeck'), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-xl border-2 py-2.5 font-bold flex items-center justify-center gap-1 text-sm transition-transform active:scale-[0.98] focus:outline-none focus:ring-2 lg:py-3 lg:rounded-2xl" },
+            React.createElement("button", { onClick: () => setView('newDeck'), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-xl border-2 py-2.5 font-bold flex items-center justify-center gap-1 text-sm transition-transform active:scale-[0.98] focus:outline-none focus:ring-2 lg:py-3 lg:rounded-2xl" },
                 React.createElement(Plus, { size: 16 }), " New Deck"),
             React.createElement("button", { onClick: () => {
                     if (!decks.length)
@@ -2974,7 +2974,7 @@ export default function FlashcardDrillApp() {
                     setSelectedDeckId((id) => id || decks[0].id);
                     setImportOrigin('home');
                     setView('importChoice');
-                }, disabled: decks.length === 0, style: { borderColor: COLORS.ink, color: decks.length ? COLORS.ink : COLORS.inkFaint, ...fontStyle }, className: "flex-1 rounded-xl border-2 py-2.5 font-bold flex items-center justify-center gap-1 text-sm disabled:opacity-50 transition-transform active:scale-[0.98] focus:outline-none focus:ring-2 lg:py-3 lg:rounded-2xl" },
+                }, disabled: decks.length === 0, style: { borderColor: COLORS.rule, color: decks.length ? COLORS.ink : COLORS.inkFaint, ...fontStyle }, className: "flex-1 rounded-xl border-2 py-2.5 font-bold flex items-center justify-center gap-1 text-sm disabled:opacity-50 transition-transform active:scale-[0.98] focus:outline-none focus:ring-2 lg:py-3 lg:rounded-2xl" },
                 React.createElement(Upload, { size: 16 }), " Import")));
         const searchEl = decks.length > 0 && (React.createElement("div", { className: "relative" },
             React.createElement(Search, { size: 16, style: { color: COLORS.inkFaint }, className: "absolute left-3 top-1/2 -translate-y-1/2" }),
@@ -3009,7 +3009,7 @@ export default function FlashcardDrillApp() {
                 return (React.createElement("button", { key: deck.id, onClick: () => {
                         setSelectedDeckId(deck.id);
                         setView('deckChoice');
-                    }, className: "w-full text-left rounded-xl border-2 px-4 py-3 flex flex-col gap-2 transition-transform duration-150 active:scale-[0.98] lg:p-5 lg:rounded-2xl lg:h-full lg:hover:-translate-y-0.5 lg:hover:shadow-lg shadow-sm", style: { borderColor: COLORS.ink, backgroundColor: COLORS.card } },
+                    }, className: "w-full text-left rounded-xl border-2 px-4 py-3 flex flex-col gap-2 transition-transform duration-150 active:scale-[0.98] lg:p-5 lg:rounded-2xl lg:h-full lg:hover:-translate-y-0.5 lg:hover:shadow-lg shadow-sm", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                     React.createElement("div", { className: "flex items-center justify-between gap-2" },
                         React.createElement("div", { style: { ...fontStyle, color: COLORS.ink }, className: "font-bold lg:text-base" }, deck.name),
                         React.createElement("span", { style: { ...monoStyle, color: pillColor, backgroundColor: pillBg }, className: "text-xs px-2 py-1 rounded-full shrink-0" }, pillLabel)),
@@ -3019,7 +3019,7 @@ export default function FlashcardDrillApp() {
                         React.createElement("span", { className: "flex items-center gap-1", style: { color: COLORS.notesAccent } }, React.createElement(BookOpen, { size: 12 }), deckNotes.length)),
                     !empty && (React.createElement("div", { className: "h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } }, React.createElement("div", { className: "h-full rounded-full transition-all duration-500", style: { width: `${readyPct}%`, backgroundColor: deckDueAny > 0 ? COLORS.mustard : COLORS.green } })))));
             })))))));
-        const driveEl = !googleSignedIn ? (React.createElement("button", { onClick: handleGoogleSignIn, disabled: driveBusy, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 text-sm font-bold py-2.5 mt-2 flex items-center justify-center gap-2 disabled:opacity-50 transition-transform active:scale-[0.98]" },
+        const driveEl = !googleSignedIn ? (React.createElement("button", { onClick: handleGoogleSignIn, disabled: driveBusy, style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 text-sm font-bold py-2.5 mt-2 flex items-center justify-center gap-2 disabled:opacity-50 transition-transform active:scale-[0.98]" },
             React.createElement(Cloud, { size: 16 }),
             " ",
             driveBusy ? 'Connecting…' : 'Continue with Google')) : (React.createElement("div", { className: "w-full rounded-xl border-2 text-xs py-2 mt-2 flex items-center justify-center gap-1", style: { borderColor: COLORS.rule, color: COLORS.green, ...monoStyle } },
@@ -3147,7 +3147,7 @@ export default function FlashcardDrillApp() {
                     React.createElement("b", null, "#"),
                     " adds a solution/explanation, independent of the hint.")),
                 React.createElement("textarea", { value: importText, onChange: (e) => { setImportText(e.target.value); setParsedPreview(null); }, placeholder: writeMode ? SAMPLE_WRITING_TEXT : SAMPLE_TEXT, rows: 9, style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-xl border-2 p-3 text-xs leading-relaxed focus:outline-none focus:ring-2" }),
-                React.createElement("button", { onClick: handleImportParse, disabled: !importText.trim(), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold disabled:opacity-40" }, "Parse"),
+                React.createElement("button", { onClick: handleImportParse, disabled: !importText.trim(), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold disabled:opacity-40" }, "Parse"),
                 parsedPreview && (React.createElement("div", { className: "rounded-xl border-2 p-3", style: { borderColor: parsedPreview.errors.length ? COLORS.red : COLORS.green, backgroundColor: COLORS.card } },
                     React.createElement("div", { style: { ...monoStyle, color: COLORS.ink }, className: "text-xs mb-2" },
                         parsedPreview.cards.length,
@@ -3271,10 +3271,10 @@ export default function FlashcardDrillApp() {
         // outline styling, unchanged from before aside from tap feedback and
         // inline card counts, so they read as secondary next to primaryCardEl.
         const studyRowEl = (React.createElement("div", { className: "flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:gap-3" },
-            React.createElement("button", { onClick: () => startFlip(deckCards.map((c) => c.id), 'deck', deckOrder), disabled: deckCards.length === 0, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold flex items-center justify-center gap-2 disabled:opacity-50 transition-transform duration-200 active:scale-[0.98]" },
+            React.createElement("button", { onClick: () => startFlip(deckCards.map((c) => c.id), 'deck', deckOrder), disabled: deckCards.length === 0, style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold flex items-center justify-center gap-2 disabled:opacity-50 transition-transform duration-200 active:scale-[0.98]" },
                 React.createElement(Layers, { size: 16 }),
                 ` Flip Through (${deckCards.length})`),
-            React.createElement("button", { onClick: () => { setSheetFilterIds(null); setView('sheet'); }, disabled: deckCards.length === 0, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold flex items-center justify-center gap-2 disabled:opacity-50 transition-transform duration-200 active:scale-[0.98]" },
+            React.createElement("button", { onClick: () => { setSheetFilterIds(null); setView('sheet'); }, disabled: deckCards.length === 0, style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold flex items-center justify-center gap-2 disabled:opacity-50 transition-transform duration-200 active:scale-[0.98]" },
                 React.createElement(FileText, { size: 16 }),
                 ` View as Sheet (${deckCards.length})`)));
         const raceRowEl = (React.createElement("div", { className: "flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:gap-3" },
@@ -3307,7 +3307,7 @@ export default function FlashcardDrillApp() {
                 React.createElement("button", { onClick: () => setView('learned'), style: { borderColor: COLORS.green, color: COLORS.green, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold flex items-center justify-center gap-2 active:scale-[0.98]" },
                     React.createElement(Check, { size: 16 }),
                     `Learned Cards (${deckCards.filter((c) => cardPhase(c) === 'learned').length})`)),
-            React.createElement("button", { onClick: () => { setImportOrigin('deck'); setView('import'); }, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold flex items-center justify-center gap-2 transition-transform duration-200 active:scale-[0.98]" },
+            React.createElement("button", { onClick: () => { setImportOrigin('deck'); setView('import'); }, style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold flex items-center justify-center gap-2 transition-transform duration-200 active:scale-[0.98]" },
                 React.createElement(Upload, { size: 16 }),
                 " Import More"),
             React.createElement("div", { className: "flex flex-col gap-2" },
@@ -3429,7 +3429,7 @@ export default function FlashcardDrillApp() {
         const mcqIds = list.filter((c) => c.distractors && c.distractors.length >= 3).map((c) => c.id);
         const order = selectedDeck.practiceOrder || 'random';
         const label = `${selectedDeck.name} · Learned`;
-        const btn = (text, onClick, pool) => React.createElement("button", { key: text, onClick, disabled: !pool.length, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold disabled:opacity-50 active:scale-[0.98]" }, `${text} (${pool.length})`);
+        const btn = (text, onClick, pool) => React.createElement("button", { key: text, onClick, disabled: !pool.length, style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold disabled:opacity-50 active:scale-[0.98]" }, `${text} (${pool.length})`);
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('deck'), title: label }),
             React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs -mt-1" }, "Never due \u00B7 study only"),
@@ -3460,7 +3460,7 @@ export default function FlashcardDrillApp() {
                     React.createElement("div", { style: { width: 28 } })),
                 React.createElement("div", { className: "w-full h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } },
                     React.createElement("div", { className: "h-full rounded-full transition-all duration-300", style: { width: `${flipProgress}%`, backgroundColor: COLORS.accent, color: COLORS.onAccent } })),
-                React.createElement("button", { onClick: () => !flipShowAnswer && setFlipShowAnswer(true), className: "w-full rounded-2xl border-2 px-5 py-8 text-left shadow-sm transition-transform duration-150 active:scale-[0.99] focus:outline-none focus:ring-2", style: { borderColor: COLORS.ink, backgroundColor: COLORS.card } },
+                React.createElement("button", { onClick: () => !flipShowAnswer && setFlipShowAnswer(true), className: "w-full rounded-2xl border-2 px-5 py-8 text-left shadow-sm transition-transform duration-150 active:scale-[0.99] focus:outline-none focus:ring-2", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                     React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs uppercase tracking-widest mb-2" }, "Question"),
                     React.createElement(MathText, { text: flipCard.question, style: { ...fontStyle, color: COLORS.ink }, className: "text-base leading-relaxed font-medium mb-4 block" }),
                     flipShowAnswer ? (React.createElement(React.Fragment, null,
@@ -3643,15 +3643,15 @@ export default function FlashcardDrillApp() {
             React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                 React.createElement("label", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold block mb-2" }, "Font Size"),
                 React.createElement("div", { className: "flex items-center gap-2" },
-                    React.createElement("button", { onClick: () => persistFontSize(fontSizePx - 1), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-10 h-10 rounded-lg border-2 font-bold text-lg" }, "\u2212"),
+                    React.createElement("button", { onClick: () => persistFontSize(fontSizePx - 1), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "w-10 h-10 rounded-lg border-2 font-bold text-lg" }, "\u2212"),
                     React.createElement("input", { type: "number", min: 12, max: 28, value: fontSizePx, onChange: (e) => {
                             const v = parseInt(e.target.value, 10);
                             if (!Number.isNaN(v))
                                 persistFontSize(v);
                         }, style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-20 rounded-lg border-2 px-3 py-2 text-center focus:outline-none focus:ring-2" }),
-                    React.createElement("button", { onClick: () => persistFontSize(fontSizePx + 1), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-10 h-10 rounded-lg border-2 font-bold text-lg" }, "+"),
+                    React.createElement("button", { onClick: () => persistFontSize(fontSizePx + 1), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "w-10 h-10 rounded-lg border-2 font-bold text-lg" }, "+"),
                     React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" }, "px (12\u201328)"))),
-            React.createElement("button", { onClick: () => { setDriveNotice(null); setView('backup'); }, className: "w-full text-left rounded-xl border-2 p-4 flex items-center justify-between gap-2", style: { borderColor: COLORS.ink, backgroundColor: COLORS.card } },
+            React.createElement("button", { onClick: () => { setDriveNotice(null); setView('backup'); }, className: "w-full text-left rounded-xl border-2 p-4 flex items-center justify-between gap-2", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                 React.createElement("div", { className: "flex items-center gap-3" },
                     React.createElement(Cloud, { size: 20, style: { color: COLORS.ink } }),
                     React.createElement("div", null,
@@ -3664,7 +3664,7 @@ export default function FlashcardDrillApp() {
                     setEditZoneQuery('');
                     setEditZoneNotice('');
                     setView('editZone');
-                }, className: "w-full text-left rounded-xl border-2 p-4 flex items-center justify-between gap-2", style: { borderColor: COLORS.ink, backgroundColor: COLORS.card } },
+                }, className: "w-full text-left rounded-xl border-2 p-4 flex items-center justify-between gap-2", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                 React.createElement("div", { className: "flex items-center gap-3" },
                     React.createElement(Pencil, { size: 20, style: { color: COLORS.ink } }),
                     React.createElement("div", null,
@@ -3686,14 +3686,14 @@ export default function FlashcardDrillApp() {
                     React.createElement("p", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm" }, "This deletes every deck and card permanently."),
                     React.createElement("div", { className: "flex gap-2" },
                         React.createElement("button", { onClick: resetEverything, style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-sm font-bold py-2" }, "Yes, Delete Everything"),
-                        React.createElement("button", { onClick: () => setConfirmReset(false), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2" }, "Cancel"))))),
+                        React.createElement("button", { onClick: () => setConfirmReset(false), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2" }, "Cancel"))))),
             !confirmSignOut ? (React.createElement("button", { onClick: () => setConfirmSignOut(true), disabled: !googleSignedIn, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "w-full rounded-xl border-2 py-3 font-bold flex items-center justify-center gap-2 text-sm disabled:opacity-40 transition-transform active:scale-[0.98]" },
                 React.createElement(LogOut, { size: 16 }),
                 " Log Out")) : (React.createElement("div", { className: "rounded-xl border-2 p-4 flex flex-col gap-2", style: { borderColor: COLORS.red, backgroundColor: COLORS.card } },
                 React.createElement("p", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm" }, "Sign out of Google Drive? This clears decks, cards, and notes stored on this device \u2014 they stay backed up in Drive, so signing back in restores them."),
                 React.createElement("div", { className: "flex gap-2" },
                     React.createElement("button", { onClick: handleGoogleSignOut, disabled: signOutBusy, style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-sm font-bold py-2 flex items-center justify-center gap-2 disabled:opacity-60" }, signOutBusy ? React.createElement(RefreshCw, { size: 16, className: "animate-spin" }) : React.createElement(LogOut, { size: 16 }), " ", signOutBusy ? 'Logging out\u2026' : 'Yes, Log Out'),
-                    React.createElement("button", { onClick: () => setConfirmSignOut(false), disabled: signOutBusy, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2 disabled:opacity-40" }, "Cancel"))))));
+                    React.createElement("button", { onClick: () => setConfirmSignOut(false), disabled: signOutBusy, style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2 disabled:opacity-40" }, "Cancel"))))));
         // =====================================================================
         // SECTION: BACKUP & RESTORE SCREEN  (search: SECTION: BACKUP SCREEN)
         // Local backup/restore buttons, Google Drive status + backup/restore/
@@ -3737,7 +3737,7 @@ export default function FlashcardDrillApp() {
                     React.createElement("button", { onClick: downloadLocalBackup, style: { backgroundColor: COLORS.accent, color: COLORS.onAccent, ...fontStyle }, className: "flex-1 rounded-lg text-white text-sm font-bold py-2.5 flex items-center justify-center gap-2" },
                         React.createElement(Download, { size: 16 }),
                         " Download"),
-                    React.createElement("button", { onClick: triggerRestoreFilePicker, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2.5 flex items-center justify-center gap-2" },
+                    React.createElement("button", { onClick: triggerRestoreFilePicker, style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2.5 flex items-center justify-center gap-2" },
                         React.createElement(HardDriveDownload, { size: 16 }),
                         " Restore File")),
                 React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs mt-2" },
@@ -3759,13 +3759,13 @@ export default function FlashcardDrillApp() {
                         React.createElement("p", { style: { ...monoStyle, color: COLORS.ink }, className: "text-xs leading-relaxed" }, "Sign out of Google Drive? This clears decks, cards, and notes stored on this device \u2014 they stay backed up in Drive, so signing back in restores them."),
                         React.createElement("div", { className: "flex gap-2" },
                             React.createElement("button", { onClick: handleGoogleSignOut, disabled: signOutBusy, style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2 flex items-center justify-center gap-2 disabled:opacity-60" }, signOutBusy ? React.createElement(RefreshCw, { size: 14, className: "animate-spin" }) : React.createElement(LogOut, { size: 14 }), " ", signOutBusy ? 'Logging out\u2026' : 'Yes, Log Out'),
-                            React.createElement("button", { onClick: () => setConfirmSignOut(false), disabled: signOutBusy, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2 disabled:opacity-40" }, "Cancel")))),
+                            React.createElement("button", { onClick: () => setConfirmSignOut(false), disabled: signOutBusy, style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2 disabled:opacity-40" }, "Cancel")))),
                     React.createElement("div", { className: "flex gap-2" },
                         React.createElement("button", { onClick: () => driveBackupNow(false, { full: true }), disabled: driveBusy, style: { backgroundColor: COLORS.accent, color: COLORS.onAccent, ...fontStyle }, className: "flex-1 rounded-lg text-white text-sm font-bold py-2.5 flex items-center justify-center gap-2 disabled:opacity-50" },
                             React.createElement(RefreshCw, { size: 16 }),
                             " ",
                             driveBusy ? 'Working…' : 'Back Up Now'),
-                        React.createElement("button", { onClick: driveRestoreNow, disabled: driveBusy, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2.5 flex items-center justify-center gap-2 disabled:opacity-50" },
+                        React.createElement("button", { onClick: driveRestoreNow, disabled: driveBusy, style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2.5 flex items-center justify-center gap-2 disabled:opacity-50" },
                             React.createElement(HardDriveDownload, { size: 16 }),
                             " Restore")),
                     React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" },
@@ -3813,7 +3813,7 @@ export default function FlashcardDrillApp() {
                         React.createElement("input", { type: "text", value: renameCategoryDraft, onChange: (e) => setRenameCategoryDraft(e.target.value), style: { ...fontStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-lg border-2 px-3 py-2 text-sm focus:outline-none focus:ring-2" }),
                         React.createElement("div", { className: "flex gap-2" },
                             React.createElement("button", { onClick: () => { renameCategory(key, renameCategoryDraft); setRenamingCategory(null); }, style: { backgroundColor: COLORS.accent, color: COLORS.onAccent, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2" }, "Save"),
-                            React.createElement("button", { onClick: () => setRenamingCategory(null), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : confirmDeleteCategory === key ? (React.createElement("div", { className: "flex flex-col gap-2" },
+                            React.createElement("button", { onClick: () => setRenamingCategory(null), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : confirmDeleteCategory === key ? (React.createElement("div", { className: "flex flex-col gap-2" },
                         React.createElement("p", { style: { ...fontStyle, color: COLORS.ink }, className: "text-xs" },
                             "Delete \"",
                             key,
@@ -3824,7 +3824,7 @@ export default function FlashcardDrillApp() {
                             " in it? This can't be undone."),
                         React.createElement("div", { className: "flex gap-2" },
                             React.createElement("button", { onClick: () => { deleteCategory(key); setConfirmDeleteCategory(null); }, style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2" }, "Yes, Delete"),
-                            React.createElement("button", { onClick: () => setConfirmDeleteCategory(null), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : (React.createElement("div", { className: "flex items-center justify-between gap-2" },
+                            React.createElement("button", { onClick: () => setConfirmDeleteCategory(null), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : (React.createElement("div", { className: "flex items-center justify-between gap-2" },
                         React.createElement("button", { onClick: () => { setEditZoneCategory(key); setEditZoneQuery(''); setEditZoneLevel('decks'); }, className: "flex-1 text-left" },
                             React.createElement("span", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold" }, key),
                             React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs block" },
@@ -3875,7 +3875,7 @@ export default function FlashcardDrillApp() {
                         React.createElement("input", { type: "text", value: renameDeckDraft, onChange: (e) => setRenameDeckDraft(e.target.value), style: { ...fontStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-lg border-2 px-3 py-2 text-sm focus:outline-none focus:ring-2" }),
                         React.createElement("div", { className: "flex gap-2" },
                             React.createElement("button", { onClick: () => { renameDeck(d.id, renameDeckDraft); setRenamingDeckId(null); }, style: { backgroundColor: COLORS.accent, color: COLORS.onAccent, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2" }, "Save"),
-                            React.createElement("button", { onClick: () => setRenamingDeckId(null), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : confirmDeleteDeckId === d.id ? (React.createElement("div", { className: "flex flex-col gap-2" },
+                            React.createElement("button", { onClick: () => setRenamingDeckId(null), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : confirmDeleteDeckId === d.id ? (React.createElement("div", { className: "flex flex-col gap-2" },
                         React.createElement("p", { style: { ...fontStyle, color: COLORS.ink }, className: "text-xs" },
                             "Delete \"",
                             d.name,
@@ -3886,7 +3886,7 @@ export default function FlashcardDrillApp() {
                             "? This can't be undone."),
                         React.createElement("div", { className: "flex gap-2" },
                             React.createElement("button", { onClick: () => { deleteDeck(d.id); setConfirmDeleteDeckId(null); }, style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2" }, "Yes, Delete"),
-                            React.createElement("button", { onClick: () => setConfirmDeleteDeckId(null), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : (React.createElement("div", { className: "flex items-center justify-between gap-2" },
+                            React.createElement("button", { onClick: () => setConfirmDeleteDeckId(null), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : (React.createElement("div", { className: "flex items-center justify-between gap-2" },
                         React.createElement("button", { onClick: () => { setEditZoneDeckId(d.id); setEditZoneQuery(''); setEditZoneLevel('cards'); }, className: "flex-1 text-left" },
                             React.createElement("span", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold" }, d.name),
                             React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs block" },
@@ -3982,7 +3982,7 @@ export default function FlashcardDrillApp() {
                         "\" permanently?"),
                     React.createElement("div", { className: "flex gap-2" },
                         React.createElement("button", { onClick: () => deleteNote(n.id), style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2" }, "Yes, Delete"),
-                        React.createElement("button", { onClick: () => setConfirmDeleteNoteId(null), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : (React.createElement("div", { className: "flex items-center justify-between gap-2" },
+                        React.createElement("button", { onClick: () => setConfirmDeleteNoteId(null), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : (React.createElement("div", { className: "flex items-center justify-between gap-2" },
                     React.createElement("span", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold flex-1 truncate" }, n.title),
                     n.contentType === 'html' && (React.createElement("span", { style: { ...monoStyle, color: COLORS.ink, backgroundColor: COLORS.neutralBg }, className: "text-xs rounded-full px-2 py-0.5 shrink-0" }, "HTML")),
                     React.createElement("button", { onClick: () => { if (n.contentType === 'rich') { setSelectedDeckId(n.deckId); setSelectedNoteId(n.id); setView('noteRead'); } else { beginEditNote(n); setEditZoneLevel('noteEdit'); } }, style: { color: COLORS.ink }, className: "p-1 shrink-0" },
@@ -4004,7 +4004,7 @@ export default function FlashcardDrillApp() {
             React.createElement("textarea", { value: editingNoteBodyDraft, onChange: (e) => setEditingNoteBodyDraft(e.target.value), rows: 14, style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-lg border-2 p-3 text-xs leading-relaxed focus:outline-none focus:ring-2" }),
             React.createElement("div", { className: "flex gap-2" },
                 React.createElement("button", { onClick: () => { saveEditNote(); setEditZoneLevel('notes'); }, style: { backgroundColor: COLORS.accent, color: COLORS.onAccent, ...fontStyle }, className: "flex-1 rounded-xl py-3 text-white font-bold" }, "Save"),
-                React.createElement("button", { onClick: () => { cancelEditNote(); setEditZoneLevel('notes'); }, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-xl border-2 py-3 font-bold" }, "Cancel"))));
+                React.createElement("button", { onClick: () => { cancelEditNote(); setEditZoneLevel('notes'); }, style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-xl border-2 py-3 font-bold" }, "Cancel"))));
         // =====================================================================
         // SECTION: EDIT ZONE — CARDS  (search: SECTION: EDIT ZONE CARDS)
         // Third level — cards inside one deck. Pencil opens the raw $/@ text
@@ -4035,11 +4035,11 @@ export default function FlashcardDrillApp() {
                     editingCardError && (React.createElement("p", { style: { ...monoStyle, color: COLORS.red }, className: "text-xs" }, editingCardError)),
                     React.createElement("div", { className: "flex gap-2" },
                         React.createElement("button", { onClick: saveEditCard, style: { backgroundColor: COLORS.accent, color: COLORS.onAccent, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2" }, "Save"),
-                        React.createElement("button", { onClick: cancelEditCard, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : confirmDeleteCardId === c.id ? (React.createElement("div", { className: "flex flex-col gap-2" },
+                        React.createElement("button", { onClick: cancelEditCard, style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : confirmDeleteCardId === c.id ? (React.createElement("div", { className: "flex flex-col gap-2" },
                     React.createElement("p", { style: { ...fontStyle, color: COLORS.ink }, className: "text-xs" }, "Delete this card permanently?"),
                     React.createElement("div", { className: "flex gap-2" },
                         React.createElement("button", { onClick: () => deleteSingleCard(c.id), style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2" }, "Yes, Delete"),
-                        React.createElement("button", { onClick: () => setConfirmDeleteCardId(null), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : (React.createElement(React.Fragment, null,
+                        React.createElement("button", { onClick: () => setConfirmDeleteCardId(null), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : (React.createElement(React.Fragment, null,
                     React.createElement("div", { className: "flex items-start justify-between gap-2" },
                         React.createElement("div", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-medium flex-1" },
                             React.createElement("span", { style: { ...monoStyle, color: COLORS.ink }, className: "mr-1" },
@@ -4112,31 +4112,25 @@ export default function FlashcardDrillApp() {
                                 handleWriteSubmit(); }, autoComplete: "off", autoCorrect: "off", autoCapitalize: "off", spellCheck: false, placeholder: "Type your answer\u2026", style: {
                                 ...fontStyle,
                                 color: COLORS.ink,
-                                borderColor: flashWrongIdx !== null ? COLORS.red : flashCorrectIdx !== null ? COLORS.green : COLORS.ink,
+                                borderColor: flashWrongIdx !== null ? COLORS.red : flashCorrectIdx !== null ? COLORS.green : COLORS.rule,
                                 backgroundColor: flashWrongIdx !== null ? COLORS.flashRedBg : flashCorrectIdx !== null ? COLORS.flashGreenBg : COLORS.card,
                             }, className: `w-full rounded-xl border-2 px-4 py-3 text-sm shadow-sm focus:outline-none focus:ring-2 transition-colors duration-150 ${flashWrongIdx !== null ? 'animate-shake' : ''}` }),
                         React.createElement("button", { onClick: handleWriteSubmit, disabled: !writeInput.trim() || answered, style: { backgroundColor: COLORS.accent, color: COLORS.onAccent, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide disabled:opacity-60 transition-transform duration-200 active:scale-[0.98]" }, "Check"))))) : null;
             content = (React.createElement("div", { className: "flex flex-col gap-4" },
-                raceActive && (React.createElement("div", { className: "flex justify-between items-center rounded-xl border-2 px-3 py-2 shadow-sm transition-colors duration-200", style: { borderColor: raceUrgent ? COLORS.red : COLORS.ink, backgroundColor: raceUrgent ? COLORS.redBg : COLORS.card } },
+                raceActive && (React.createElement("div", { className: "flex justify-between items-center rounded-xl border-2 px-3 py-2 shadow-sm transition-colors duration-200", style: { borderColor: raceUrgent ? COLORS.red : COLORS.rule, backgroundColor: raceUrgent ? COLORS.redBg : COLORS.card } },
                     React.createElement("span", { style: { ...monoStyle, color: raceUrgent ? COLORS.red : COLORS.ink }, className: "text-base font-bold tracking-widest" }, formatRaceTime(raceSecondsLeft)),
                     React.createElement("button", { onClick: endRace, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "rounded-lg border-2 px-3 py-1 text-xs font-bold transition-transform duration-150 active:scale-95" }, "End Race"))),
                 React.createElement("div", { className: "flex justify-between items-center" },
                     React.createElement("button", { onClick: exitPractice, style: { color: COLORS.inkFaint }, className: "p-1 rounded-full transition-transform duration-150 active:scale-90" },
                         React.createElement(ChevronLeft, { size: 20 })),
-                    React.createElement("div", { className: "text-center" },
-                        React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs tracking-widest" },
-                            sessionLabel ? `${sessionLabel.toUpperCase()} · ` : '',
-                            raceActive
-                                ? 'RACE'
-                                : `CYCLE ${String(cycleIndex + 1).padStart(2, '0')}/${String(cycles.length).padStart(2, '0')}`,
-                            " \u00B7 Q ",
-                            cardPos + 1,
-                            "/",
-                            cycleOrder.length)),
+                    React.createElement("div", { className: "flex-1 min-w-0 px-2" },
+                        React.createElement("h2", { style: { color: COLORS.ink }, className: "text-2xl font-bold leading-tight" }, (selectedDeck && selectedDeck.name) || sessionLabel || 'Review'),
+                        React.createElement("div", { style: { color: COLORS.inkFaint }, className: "text-sm" },
+                            raceActive ? 'Race' : `Cycle ${cycleIndex + 1} of ${cycles.length}`, ", question ", cardPos + 1, " of ", cycleOrder.length)),
                     currentCard.hint ? (React.createElement("button", { onClick: () => setShowHint((h) => !h), style: { color: COLORS.mustard }, className: "p-1 rounded-full transition-transform duration-150 active:scale-90" }, showHint ? React.createElement(EyeOff, { size: 20 }) : React.createElement(Eye, { size: 20 }))) : React.createElement("div", { style: { width: 28 } })),
                 React.createElement("div", { className: "w-full h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } },
                     React.createElement("div", { className: "h-full rounded-full transition-all duration-300", style: { width: `${progress}%`, backgroundColor: COLORS.accent, color: COLORS.onAccent } })),
-                React.createElement("div", { className: "rounded-2xl border-2 px-5 py-7 shadow-sm", style: { borderColor: COLORS.ink, backgroundColor: COLORS.card } },
+                React.createElement("div", { className: "rounded-2xl border-2 px-5 py-7 shadow-sm", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                     cardPhaseNow && (React.createElement("span", { style: { ...monoStyle, color: COLORS.cardsAccent, backgroundColor: COLORS.cardsAccentBg }, className: "inline-block text-xs rounded-full px-2 py-0.5 mb-3" }, phaseBadgeLabel(currentCard))),
                     React.createElement(MathText, { text: currentCard.question, style: { ...fontStyle, color: COLORS.ink }, className: "text-base leading-relaxed font-medium block" }),
                     showHint && currentCard.hint && (React.createElement("div", { className: "mt-3 rounded-lg border border-dashed px-3 py-2 text-xs", style: { ...fontStyle, borderColor: COLORS.mustard, backgroundColor: COLORS.mustardBg, color: COLORS.mustardText, transform: 'rotate(-0.5deg)' } },
@@ -4149,15 +4143,10 @@ export default function FlashcardDrillApp() {
                     const isWrong = flashWrongIdx === i;
                     const isRight = flashCorrectIdx === i;
                     return (React.createElement("button", { key: i, onClick: () => handleOptionClick(i), disabled: flashCorrectIdx !== null || (raceActive && flashWrongIdx !== null), className: `w-full text-left rounded-xl border-2 px-4 py-3 flex items-center gap-3 shadow-sm transition-all duration-150 focus:outline-none focus:ring-2 active:scale-[0.98] ${!answered ? 'lg:hover:-translate-y-0.5 lg:hover:shadow-md' : ''} ${isWrong ? 'animate-shake' : ''}`, style: {
-                            borderColor: isWrong ? COLORS.red : isRight ? COLORS.green : COLORS.ink,
+                            borderColor: isWrong ? COLORS.red : isRight ? COLORS.green : COLORS.rule,
                             backgroundColor: isWrong ? COLORS.flashRedBg : isRight ? COLORS.flashGreenBg : COLORS.card,
                         } },
-                        React.createElement("span", { style: {
-                                ...monoStyle,
-                                borderColor: isWrong ? COLORS.red : isRight ? COLORS.green : COLORS.ink,
-                                color: COLORS.ink,
-                            }, className: "w-7 h-7 shrink-0 rounded-full border-2 flex items-center justify-center text-xs font-bold" }, String.fromCharCode(65 + i)),
-                        React.createElement(MathText, { text: opt.text, style: { ...fontStyle, color: COLORS.ink }, className: "text-sm" })));
+                        React.createElement(MathText, { text: opt.text, style: { ...fontStyle, color: COLORS.ink }, className: "text-base" })));
                 })))));
         }
         else if (phase === 'cycleComplete') {
@@ -4185,9 +4174,9 @@ export default function FlashcardDrillApp() {
     // screen between the two stage widths; mobile markup and behavior are unchanged.
     const isHomeView = view === 'home';
     const stageWideViews = ['noteRead', 'deck', 'deckChoice', 'notes', 'editZone', 'sheet', 'settings', 'backup'];
-    const stageMaxWidth = isHomeView ? 'lg:max-w-6xl' : stageWideViews.includes(view) ? 'lg:max-w-3xl' : 'lg:max-w-xl';
-    const stagePanelClass = isHomeView ? '' : 'lg:rounded-3xl lg:border-2 lg:shadow-xl lg:p-10 lg:mt-2';
-    const stagePanelStyle = isHomeView ? {} : { borderColor: COLORS.rule, backgroundColor: COLORS.paper };
+    const stageMaxWidth = isHomeView ? 'lg:max-w-6xl' : 'lg:max-w-4xl';
+    const stagePanelClass = '';
+    const stagePanelStyle = {};
     const isSettingsFamily = ['settings', 'editZone', 'backup'].includes(view);
     // sidebarEl: the lg+ desktop nav rail — brand/Home/Settings/New Deck, a live
     // Decks/Due mini-dashboard, dark mode toggle, and Drive status. Hidden below
@@ -4200,9 +4189,9 @@ export default function FlashcardDrillApp() {
             React.createElement("span", { style: { fontFamily: "'Atkinson Hyperlegible', sans-serif", color: COLORS.navInk }, className: "text-lg font-bold tracking-tight" }, "Flashcard Drill")),
         React.createElement("button", { onClick: toggleSidebar, title: "Hide sidebar", "aria-label": "Hide sidebar", className: "p-1.5 rounded-lg shrink-0", style: { color: COLORS.navInk } }, React.createElement(PanelLeft, { size: 18 }))),
         React.createElement("nav", { className: "flex flex-col gap-1" },
-            React.createElement("button", { onClick: goHome, style: { ...fontStyle, color: isHomeView ? COLORS.onAccent : COLORS.navInk, backgroundColor: isHomeView ? COLORS.accent : 'transparent' }, className: "w-full text-left rounded-lg px-3 py-2.5 font-bold text-sm flex items-center gap-2.5" }, React.createElement(HomeIcon, { size: 16 }), "Home"),
+            React.createElement("button", { onClick: goHome, style: { ...fontStyle, color: !isSettingsFamily ? COLORS.onAccent : COLORS.navInk, backgroundColor: !isSettingsFamily ? COLORS.accent : 'transparent' }, className: "w-full text-left rounded-lg px-3 py-2.5 font-bold text-sm flex items-center gap-2.5" }, React.createElement(HomeIcon, { size: 16 }), "Home"),
             React.createElement("button", { onClick: () => setView('settings'), style: { ...fontStyle, color: isSettingsFamily ? COLORS.onAccent : COLORS.navInk, backgroundColor: isSettingsFamily ? COLORS.accent : 'transparent' }, className: "w-full text-left rounded-lg px-3 py-2.5 font-bold text-sm flex items-center gap-2.5" }, React.createElement(SettingsIcon, { size: 16 }), "Settings"),
-            React.createElement("button", { onClick: () => setView('newDeck'), style: { borderColor: COLORS.navInk, color: COLORS.navInk, ...fontStyle }, className: "w-full text-left rounded-lg px-3 py-2.5 font-bold text-sm flex items-center gap-2.5 border-2 mt-1" }, React.createElement(Plus, { size: 16 }), "New Deck")),
+            React.createElement("button", { onClick: () => setView('newDeck'), style: { borderColor: COLORS.rule, color: COLORS.navInk, ...fontStyle }, className: "w-full text-left rounded-lg px-3 py-2.5 font-bold text-sm flex items-center gap-2.5 border-2 mt-1" }, React.createElement(Plus, { size: 16 }), "New Deck")),
         (view === 'practice' && roundNumber > 1) ? (React.createElement("div", { className: "rounded-lg px-3 py-2", style: { backgroundColor: COLORS.mustardBg } }, React.createElement("span", { style: { ...monoStyle, color: COLORS.mustardText }, className: "text-xs font-bold" }, `In session \u00B7 Round ${roundNumber}`))) : null,
         React.createElement("div", { className: "flex-1" }),
         React.createElement("div", { className: "grid grid-cols-2 gap-2" },
@@ -4211,7 +4200,7 @@ export default function FlashcardDrillApp() {
         React.createElement("div", { className: "flex items-center justify-between rounded-lg px-3 py-2 border-2", style: { borderColor: COLORS.rule } },
             React.createElement("span", { style: { ...fontStyle, color: COLORS.navInk }, className: "text-xs font-bold flex items-center gap-2" }, darkMode ? React.createElement(Moon, { size: 14 }) : React.createElement(Sun, { size: 14 }), darkMode ? "Dark Mode" : "Light Mode"),
             React.createElement("button", { onClick: () => persistDarkMode(!darkMode), style: { backgroundColor: darkMode ? COLORS.ink : COLORS.rule }, className: "w-11 h-6 rounded-full relative transition-colors shrink-0" }, React.createElement("span", { className: "absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all", style: { left: darkMode ? '20px' : '2px' } }))),
-        !googleSignedIn ? (React.createElement("button", { onClick: handleGoogleSignIn, disabled: driveBusy, style: { borderColor: COLORS.navInk, color: COLORS.navInk, ...fontStyle }, className: "w-full rounded-lg border-2 text-xs font-bold py-2 flex items-center justify-center gap-2 disabled:opacity-50" }, React.createElement(Cloud, { size: 13 }), driveBusy ? 'Connecting…' : 'Continue with Google')) : (React.createElement("div", { className: "w-full rounded-lg border-2 text-xs py-2 flex items-center justify-center gap-1", style: { borderColor: COLORS.rule, color: COLORS.navInk, ...monoStyle } }, React.createElement(Check, { size: 12 }), googleEmail || 'Signed in'))));
+        !googleSignedIn ? (React.createElement("button", { onClick: handleGoogleSignIn, disabled: driveBusy, style: { borderColor: COLORS.rule, color: COLORS.navInk, ...fontStyle }, className: "w-full rounded-lg border-2 text-xs font-bold py-2 flex items-center justify-center gap-2 disabled:opacity-50" }, React.createElement(Cloud, { size: 13 }), driveBusy ? 'Connecting…' : 'Continue with Google')) : (React.createElement("div", { className: "w-full rounded-lg border-2 text-xs py-2 flex items-center justify-center gap-1", style: { borderColor: COLORS.rule, color: COLORS.navInk, ...monoStyle } }, React.createElement(Check, { size: 12 }), googleEmail || 'Signed in'))));
     // fallbackEl: shown if `content` never got assigned above (unknown/stale `view`).
     const fallbackEl = (React.createElement("div", { className: "flex flex-col gap-3" },
         React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm" }, "That screen isn't available anymore."),
