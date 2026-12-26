@@ -3,7 +3,8 @@ import { marked } from 'marked';
 const h = React.createElement;
 const CSS = `.fd-doc{outline:0;min-height:60vh;padding:32px 24px;line-height:1.5;font:11pt Arial,sans-serif;overflow-wrap:break-word}
 .fd-doc h1{font-size:20pt}.fd-doc h2{font-size:16pt}.fd-doc h3{font-size:14pt;font-weight:700}.fd-doc h4,.fd-doc h5,.fd-doc h6{font-weight:700}
-.fd-doc ul{list-style:disc;padding-left:28px}.fd-doc ol{list-style:decimal;padding-left:28px}.fd-doc a{color:#1a73e8;text-decoration:underline}
+.fd-doc ul{list-style:disc;padding-left:28px}.fd-doc ol{list-style:decimal;padding-left:28px}.fd-doc a{color:#00747C;text-decoration:underline}
+.fd-doc font[color="#000000"],.fd-doc [style^="color: rgb(0, 0, 0)"]{color:inherit!important}
 .fd-doc img{max-width:100%}.fd-doc blockquote{margin-left:32px}.fd-doc td,.fd-doc th{border:1px solid #999;padding:4px}
 .fd-doc ul.fd-check{list-style:none}.fd-check li:before{content:'☐';display:inline-block;width:22px;margin-left:-22px;cursor:pointer}
 .fd-check li[data-done]{text-decoration:line-through}.fd-check li[data-done]:before{content:'☑'}
@@ -128,11 +129,13 @@ export default function NoteEditor({ note, colors, onSave, onBack }) {
         btn(p.reset[0], p.reset[0], () => choose(p.reset[1]))),
       h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(10, 22px)', gap: 3 } },
         PALETTE.map((c) => h('button', { key: c, title: c, 'aria-label': c, onMouseDown: (e) => e.preventDefault(), onClick: () => choose(c),
-          style: { width: 22, height: 22, minWidth: 22, padding: 0, borderRadius: 11, backgroundColor: c, border: c === p.value ? '3px solid #1a73e8' : '1px solid #8886' } }))),
+          style: { width: 22, height: 22, minWidth: 22, padding: 0, borderRadius: 11, backgroundColor: c, border: c === p.value ? '3px solid #00747C' : '1px solid #8886' } }))),
       h('label', { className: 'mt-2 flex items-center gap-2' }, 'Custom',
         h('input', { key: menu, type: 'color', defaultValue: p.value, onChange: (e) => p.apply(e.target.value), style: { width: 28, height: 22 } })));
   };
-  const textOn = parseInt(bg.slice(1, 3), 16) * 0.3 + parseInt(bg.slice(3, 5), 16) * 0.59 + parseInt(bg.slice(5), 16) * 0.11 > 128 ? '#000' : '#fff';
+  const plainPage = bg.toLowerCase() === '#ffffff';
+  const pageBg = plainPage ? colors.card : bg;
+  const textOn = plainPage ? colors.ink : parseInt(bg.slice(1, 3), 16) * 0.3 + parseInt(bg.slice(3, 5), 16) * 0.59 + parseInt(bg.slice(5), 16) * 0.11 > 128 ? '#000' : '#fff';
   const openReading = () => { setMenu(null); setReading(clean(ed.current.innerHTML)); };
   const openLink = (e) => { const a = e.target.closest('a'); if (a) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); } };
   const ink = colors.ink, rule = { borderColor: colors.rule, backgroundColor: colors.card, color: ink };
@@ -155,8 +158,8 @@ export default function NoteEditor({ note, colors, onSave, onBack }) {
       btn('☑', 'Checklist', checklist), btn('•', 'Bulleted list', () => run('insertUnorderedList')), btn('1.', 'Numbered list', () => run('insertOrderedList')),
       btn('⇤', 'Decrease indent', () => run('outdent')), btn('⇥', 'Increase indent', () => run('indent')), btn('T̶ₓ', 'Clear formatting', () => run('removeFormat')),
       colorButton('page', 'Page', 'Note background color', bg), menu && palette()),
-    h('div', { className: 'fd-page rounded shadow', style: { backgroundColor: bg, color: textOn } },
+    h('div', { className: 'fd-page rounded shadow', style: { backgroundColor: pageBg, color: textOn } },
       h('div', { ref: ed, className: 'fd-doc', style: { zoom: zoom / 100 }, contentEditable: true, suppressContentEditableWarning: true, spellCheck: spell, onInput: input, onKeyDown: keys, onClick: click, onMouseUp: () => { if (paint.current) { pasteFormat(); paint.current = null; } } }))),
-    reading !== null && h(ImmersiveView, { background: bg, color: textOn, onClose: () => setReading(null) },
+    reading !== null && h(ImmersiveView, { background: pageBg, color: textOn, onClose: () => setReading(null) },
       h('div', { className: 'fd-doc fd-read', style: { zoom: zoom / 100 }, onClick: openLink, dangerouslySetInnerHTML: { __html: reading } })));
 }

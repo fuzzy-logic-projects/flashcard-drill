@@ -42,6 +42,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - All token requests go through `requestDriveToken` (shared mutex, timeout); pass a fresh token explicitly, not from state.
 
 ## UI and traps
+- Theme: Peacock (teal), Atkinson Hyperlegible, bold outline (CSS in `index.html`). Sidebar uses `navBg`/`navInk`; text on accent uses `onAccent`. A white note page is shown in the card colour.
 - Desktop `lg:` sidebar (can be hidden; floating button brings it back), mobile header. Wide views: `noteRead,deck,deckChoice,notes,editZone,sheet,settings,backup`.
 - Keep difficulty `tiers` arrays in sync (Good uses `COLORS.incorrect`); keep Cards (blue)/Notes (violet) accents consistent; keep WCAG AA.
 - Flex shrinking needs `min-w-0`. No `overflow` on app outer panel (breaks sticky).
