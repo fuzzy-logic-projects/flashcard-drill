@@ -2999,7 +2999,7 @@ export default function FlashcardDrillApp() {
                         React.createElement("span", { className: "flex items-center gap-1", style: { color: COLORS.cardsAccent } }, React.createElement(Layers, { size: 12 }), deckCards.length, React.createElement("span", { style: { color: cardsDueColor } }, " ", dueCount, " due")),
                         React.createElement("span", { className: "flex items-center gap-1", style: { color: COLORS.cardsAccent } }, React.createElement(Pencil, { size: 12 }), deckCardsWriting.length, React.createElement("span", { style: { color: writingDueColor } }, " ", writingDueCount, " due")),
                         React.createElement("span", { className: "flex items-center gap-1", style: { color: COLORS.notesAccent } }, React.createElement(BookOpen, { size: 12 }), deckNotes.length)),
-                    !empty && !plain && (React.createElement("div", { className: "h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } }, React.createElement("div", { className: "h-full rounded-full transition-all duration-500", style: { width: `${readyPct}%`, backgroundColor: deckDueAny > 0 ? COLORS.mustard : COLORS.green } })))));
+                    !empty && (React.createElement("div", { className: "h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } }, React.createElement("div", { className: "h-full rounded-full transition-all duration-500", style: { width: `${readyPct}%`, backgroundColor: deckDueAny > 0 ? COLORS.mustard : COLORS.green } })))));
             })))))));
         const driveEl = !googleSignedIn ? (React.createElement("button", { onClick: handleGoogleSignIn, disabled: driveBusy, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 text-sm font-bold py-2.5 mt-2 flex items-center justify-center gap-2 disabled:opacity-50 transition-transform active:scale-[0.98]" },
             React.createElement(Cloud, { size: 16 }),
@@ -3183,7 +3183,7 @@ export default function FlashcardDrillApp() {
                         React.createElement("span", { style: { ...fontStyle, color: accent }, className: "text-lg font-bold" }, label)),
                     !plain && React.createElement("span", { style: { ...monoStyle, color: pillColor, backgroundColor: pillBg }, className: "text-xs px-2 py-1 rounded-full shrink-0" }, pillLabel)),
                 React.createElement("span", { style: { ...monoStyle, color: accent }, className: "text-xs" }, count, ` ${noun}${count !== 1 ? 's' : ''}`),
-                !empty && (React.createElement("div", { className: "h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } }, React.createElement("div", { className: "h-full rounded-full transition-all duration-300", style: { width: `${readyPct}%`, backgroundColor: dueCount > 0 ? COLORS.mustard : COLORS.green } })))));
+                !empty && !plain && (React.createElement("div", { className: "h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } }, React.createElement("div", { className: "h-full rounded-full transition-all duration-300", style: { width: `${readyPct}%`, backgroundColor: dueCount > 0 ? COLORS.mustard : COLORS.green } })))));
         };
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => { setSelectedDeckId(null); setView('home'); }, title: selectedDeck.name }),
