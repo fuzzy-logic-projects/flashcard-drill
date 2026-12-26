@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import katex from 'katex';
-import NoteEditor from './NoteEditor.js';
+import NoteEditor, { ImmersiveView } from './NoteEditor.js';
 import { marked } from 'marked';
-import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun } from 'lucide-react';
+import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun, PanelLeft, Maximize2 } from 'lucide-react';
 // =====================================================================
 // CHANGE LOG — CARDS MODES  (search: CHANGE LOG — CARDS MODES)
 //
@@ -152,6 +152,7 @@ const NOTES_KEY = 'flashdrill:v2:notes';
 const SETTINGS_KEY = 'flashdrill:v2:settings';
 const FONT_SIZE_KEY = 'flashdrill:v2:fontSize';
 const DARK_MODE_KEY = 'flashdrill:v2:darkMode';
+const SIDEBAR_HIDDEN_KEY = 'flashdrill:v2:sidebarHidden';
 const BACKUP_META_KEY = 'flashdrill:v2:backupMeta';
 const DRIVE_TOKEN_CACHE_KEY = 'flashdrill:v2:driveTokenCache';
 // ---- Google Drive backup config -------------------------------------------------
@@ -767,6 +768,17 @@ export default function FlashcardDrillApp() {
     const [cycleSizeDraft, setCycleSizeDraft] = useState('10');
     const [fontSizePx, setFontSizePx] = useState(18);
     const [darkMode, setDarkMode] = useState(false);
+    // Desktop only: the sidebar can be hidden. Remembered per browser.
+    const [sidebarHidden, setSidebarHidden] = useState(false);
+    const [immersive, setImmersive] = useState(false); // markdown/HTML notes; rich notes handle it in NoteEditor
+    useEffect(() => {
+        window.storage.get(SIDEBAR_HIDDEN_KEY, false).then((r) => setSidebarHidden(r.value === 'true')).catch(() => { });
+    }, []);
+    function toggleSidebar() {
+        const next = !sidebarHidden;
+        setSidebarHidden(next);
+        window.storage.set(SIDEBAR_HIDDEN_KEY, String(next), false).catch(() => { });
+    }
     const [confirmReset, setConfirmReset] = useState(false);
     // backup & restore state
     const [lastLocalBackupAt, setLastLocalBackupAt] = useState(null);
@@ -3384,10 +3396,15 @@ export default function FlashcardDrillApp() {
         const n = notes.find((x) => x.id === selectedNoteId);
         const back = n && React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('notes'), title: n.title });
         // HTML notes run scripts in a sandbox, so they stay read-only.
-        content = !n ? null : n.contentType === 'html' ? React.createElement("div", { className: "flex flex-col gap-4" }, back, React.createElement(HtmlNoteFrame, { html: n.body }))
-            : n.contentType !== 'rich' ? React.createElement("div", { className: "flex flex-col gap-4" }, back,
-                React.createElement("button", { onClick: () => window.confirm('Convert to an editable note? Math will show as plain source text.') && saveNote(n.id, { body: marked.parse(n.body), contentType: 'rich' }, true), className: "rounded-lg border-2 py-2 text-sm font-bold", style: { color: COLORS.accent, borderColor: COLORS.accent } }, "Edit"),
-                React.createElement(NoteBody, { text: n.body }))
+        const plain = n && n.contentType !== 'rich';
+        const body = plain && React.createElement(n.contentType === 'html' ? HtmlNoteFrame : NoteBody, n.contentType === 'html' ? { html: n.body } : { text: n.body });
+        const immersiveButton = React.createElement("button", { onClick: () => setImmersive(true), className: "flex-1 rounded-lg border-2 py-2 text-sm font-bold flex items-center justify-center gap-2", style: { color: COLORS.accent, borderColor: COLORS.accent } }, React.createElement(Maximize2, { size: 14 }), "View in immersive mode");
+        content = !n ? null : plain && immersive ? React.createElement(ImmersiveView, { background: COLORS.paper, color: COLORS.ink, onClose: () => setImmersive(false) }, body)
+            : plain ? React.createElement("div", { className: "flex flex-col gap-4" }, back,
+                React.createElement("div", { className: "flex gap-2" },
+                    n.contentType !== 'html' && React.createElement("button", { onClick: () => window.confirm('Convert to an editable note? Math will show as plain source text.') && saveNote(n.id, { body: marked.parse(n.body), contentType: 'rich' }, true), className: "flex-1 rounded-lg border-2 py-2 text-sm font-bold", style: { color: COLORS.accent, borderColor: COLORS.accent } }, "Edit"),
+                    immersiveButton),
+                body)
             : React.createElement(NoteEditor, { key: n.id, note: n, colors: COLORS, onSave: saveNote, onBack: () => setView('notes') });
         // =====================================================================
         // SECTION: FLIP SCREEN  (search: SECTION: FLIP SCREEN)
@@ -4170,10 +4187,12 @@ export default function FlashcardDrillApp() {
     // Decks/Due mini-dashboard, dark mode toggle, and Drive status. Hidden below
     // lg (see its own "hidden lg:flex" className) so mobile/tablet render nothing
     // extra here at all.
-    const sidebarEl = (React.createElement("aside", { style: { backgroundColor: COLORS.card, borderColor: COLORS.rule }, className: "hidden lg:flex lg:flex-col lg:w-72 lg:shrink-0 lg:h-screen lg:sticky lg:top-0 lg:px-6 lg:py-8 lg:gap-6 lg:border-r-2 lg:overflow-y-auto" },
-        React.createElement("div", { onClick: goHome, className: "flex items-center gap-2.5 cursor-pointer" },
+    const sidebarEl = (React.createElement("aside", { style: { backgroundColor: COLORS.card, borderColor: COLORS.rule }, className: sidebarHidden ? "hidden" : "hidden lg:flex lg:flex-col lg:w-72 lg:shrink-0 lg:h-screen lg:sticky lg:top-0 lg:px-6 lg:py-8 lg:gap-6 lg:border-r-2 lg:overflow-y-auto" },
+        React.createElement("div", { className: "flex items-center justify-between gap-1" },
+        React.createElement("div", { onClick: goHome, className: "flex items-center gap-2 cursor-pointer min-w-0" },
             React.createElement("div", { className: "w-9 h-9 rounded-xl flex items-center justify-center shrink-0", style: { backgroundColor: COLORS.accent } }, React.createElement(Layers, { size: 18, color: "#fff" })),
             React.createElement("span", { style: { fontFamily: "'Roboto Slab', serif", color: COLORS.ink }, className: "text-lg font-bold tracking-tight" }, "Flashcard Drill")),
+        React.createElement("button", { onClick: toggleSidebar, title: "Hide sidebar", "aria-label": "Hide sidebar", className: "p-1.5 rounded-lg shrink-0", style: { color: COLORS.inkFaint } }, React.createElement(PanelLeft, { size: 18 }))),
         React.createElement("nav", { className: "flex flex-col gap-1" },
             React.createElement("button", { onClick: goHome, style: { ...fontStyle, color: isHomeView ? '#fff' : COLORS.ink, backgroundColor: isHomeView ? COLORS.accent : 'transparent' }, className: "w-full text-left rounded-lg px-3 py-2.5 font-bold text-sm flex items-center gap-2.5" }, React.createElement(HomeIcon, { size: 16 }), "Home"),
             React.createElement("button", { onClick: () => setView('settings'), style: { ...fontStyle, color: isSettingsFamily ? '#fff' : COLORS.ink, backgroundColor: isSettingsFamily ? COLORS.accent : 'transparent' }, className: "w-full text-left rounded-lg px-3 py-2.5 font-bold text-sm flex items-center gap-2.5" }, React.createElement(SettingsIcon, { size: 16 }), "Settings"),
@@ -4307,6 +4326,7 @@ export default function FlashcardDrillApp() {
         .note-markdown .katex-inline, .note-markdown .katex { color: ${COLORS.ink}; }
       `),
         sidebarEl,
+        sidebarHidden && React.createElement("button", { onClick: toggleSidebar, title: "Show sidebar", "aria-label": "Show sidebar", className: "hidden lg:block fixed top-3 left-3 z-20 p-2 rounded-lg border-2 shadow", style: { backgroundColor: COLORS.card, borderColor: COLORS.rule, color: COLORS.ink } }, React.createElement(PanelLeft, { size: 18 })),
         canvasEl));
 }
 // ===== COMPONENT: MATH RENDERING (search: COMPONENT MATH RENDERING) =====
