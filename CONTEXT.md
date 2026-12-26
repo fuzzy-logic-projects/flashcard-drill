@@ -5,7 +5,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 ## Files
 - `public/index.html`: Tailwind/KaTeX CDN, import map (esm.sh), `window.storage` → localStorage shim (never remove: storage errors are swallowed).
 - `public/FlashcardDrill.compiled.js`: the app, one component, `view` string picks the screen. `grep "SECTION:\|FUNCTION:"` for outline.
-- `public/NoteEditor.js`: note editor.
+- `public/NoteEditor.js`: note editor; also exports `ImmersiveView` (full-screen read-only overlay) and holds the colour `PALETTE` (Google Docs grid).
 - `worker/index.js`: `/api/auth/{login,callback,token,logout}`; refresh token in KV `FLASHDRILL_SESSIONS` (HttpOnly session cookie). Secret `GOOGLE_CLIENT_SECRET` in dashboard; `GOOGLE_CLIENT_ID` in `wrangler.toml`.
 
 ## Data
@@ -13,7 +13,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - Card: `{id,deckId,mode?,phase?,question,correctAnswer,distractors[3],hint?,solution?,createdAt,updatedAt?,sr:{level,due},difficulty}`; difficulty `strong|good|weak|incorrect`.
 - Note: `{id,deckId,title,body,contentType:'rich'|'markdown'|'html',bgColor?,createdAt,modifiedAt,updatedAt?}`. Old `sr` unused.
 - Settings: `{cycleSize}`.
-- Keys: `flashdrill:v2:{decks,cards,notes,settings,fontSize,darkMode,backupMeta,driveTokenCache}`.
+- Keys: `flashdrill:v2:{decks,cards,notes,settings,fontSize,darkMode,sidebarHidden,backupMeta,driveTokenCache}`.
 
 ## Cards
 - MCQ and Writing are separate sets that never mix. Read with `cardMode(card)` (absent = `mcq`) and `cardPhase(card)` (old Writing card without phase = `writing`). `writeMode` picks the set; filter every deck list by mode.
@@ -30,6 +30,8 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - No spaced repetition. **Add Note** creates in the open deck; **From File** imports `.md/.html`.
 - Editor uses contentEditable + `execCommand`; autosave 500ms; Drive backup on close.
 - Markdown is read-only until **Edit** converts it (math becomes source); HTML stays read-only (sandboxed iframe).
+- **Immersive view** (all note types): only the note, no edits; exit with ✕ or Esc. Rich notes show a snapshot of the editor, which is `inert` behind it. Markdown/HTML use `immersive` state in the app. Checkboxes can't be toggled; links open in a new tab.
+- Text, highlight and page colours use a preset swatch popover plus a Custom picker.
 - Missing: comments, tables, find/replace, collaboration, version history.
 
 ## Drive backup
@@ -40,7 +42,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - All token requests go through `requestDriveToken` (shared mutex, timeout); pass a fresh token explicitly, not from state.
 
 ## UI and traps
-- Desktop `lg:` sidebar, mobile header. Wide views: `noteRead,deck,deckChoice,notes,editZone,sheet,settings,backup`.
+- Desktop `lg:` sidebar (can be hidden; floating button brings it back), mobile header. Wide views: `noteRead,deck,deckChoice,notes,editZone,sheet,settings,backup`.
 - Keep difficulty `tiers` arrays in sync (Good uses `COLORS.incorrect`); keep Cards (blue)/Notes (violet) accents consistent; keep WCAG AA.
 - Flex shrinking needs `min-w-0`. No `overflow` on app outer panel (breaks sticky).
 - Note tables: `.note-table-wrap` scrolls, table is `min-width:max-content`; no word-break on cells.
