@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import katex from 'katex';
 import NoteEditor, { ImmersiveView } from './NoteEditor.js';
 import { marked } from 'marked';
+// [Long Answer + AI] Gemini code lives in gemini.js.
+import { LongAI, KeySettings, AiNote, parseLong, KEY_NAME } from './gemini.js';
 import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun, PanelLeft, Maximize2 } from 'lucide-react';
 // =====================================================================
 // CHANGE LOG — CARDS MODES  (search: CHANGE LOG — CARDS MODES)
@@ -343,7 +345,8 @@ function renderNoteHtml(rawMarkdown) {
 // change — counts as 'mcq', so old data keeps working with no migration.
 // Always call cardMode(c); never read c.mode directly.
 function cardMode(c) {
-    return c && c.mode === 'writing' ? 'writing' : 'mcq';
+// [Long Answer + AI] third card set: mode 'long'.
+    return c && (c.mode === 'writing' || c.mode === 'long') ? c.mode : 'mcq';
 }
 // parseCards(text, mode): turns pasted "$question / @answer" text into card
 // objects. mode is 'mcq' (the default, so old callers still work) or 'writing'.
@@ -369,6 +372,9 @@ function cardMode(c) {
 //   opts.allowLegacyNoOptions (used ONLY by the Edit Zone for an old Writing card that
 //   has no wrong options) additionally accepts 1 or 2 @ lines and saves distractors: [].
 function parseCards(text, mode, opts) {
+// [Long Answer + AI] long cards have their own parser.
+    if (mode === 'long')
+        return parseLong(text);
     const isWriting = mode === 'writing';
     const allowLegacy = isWriting && !!(opts && opts.allowLegacyNoOptions);
     const { masked, stored } = maskMathRegions(text);
@@ -1279,6 +1285,8 @@ export default function FlashcardDrillApp() {
             setDecks([]);
             setCards([]);
             setNotes([]);
+// [Long Answer + AI] sign-out removes the API key.
+            try { localStorage.removeItem(KEY_NAME); } catch (e) { }
             setCycleSize(10);
             setCycleSizeDraft('10');
             setFontSizePx(18);
@@ -2803,6 +2811,17 @@ export default function FlashcardDrillApp() {
         setSelectedNoteId(note.id);
         setView('noteRead');
     }
+// [Long Answer + AI] saves an AI note as a new note.
+    function addAiNote(deckId, title, body) {
+        const now = Date.now();
+        const note = { id: `note_${now}_${Math.random().toString(36).slice(2, 9)}`, deckId, title, body, contentType: 'rich', createdAt: now, modifiedAt: now, updatedAt: now };
+        const next = [...notesRef.current, note];
+        notesRef.current = next;
+        persistNotes(next);
+        triggerAutoBackup({ notes: true, deckId }, undefined, undefined, next);
+        setSelectedNoteId(note.id);
+        setView('noteRead');
+    }
     const dirtyNoteRef = useRef(false);
     // saves while typing; uploads to Drive once, when the editor closes
     function saveNote(id, patch, done) {
@@ -3178,6 +3197,8 @@ export default function FlashcardDrillApp() {
         const deckMcqAll = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === 'mcq');
         const deckWritingAll = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === 'writing');
         const deckNotesAll = notes.filter((n) => n.deckId === selectedDeck.id);
+// [Long Answer + AI] long cards for the deck tile.
+        const deckLong = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === 'long');
         const dueMcqCount = deckMcqAll.filter((c) => c.sr && c.sr.due <= today).length;
         const dueWritingCount = deckWritingAll.filter((c) => c.sr && c.sr.due <= today).length;
         const dueNoteCount = deckNotesAll.filter((n) => n.sr && n.sr.due <= today).length;
@@ -3208,8 +3229,10 @@ export default function FlashcardDrillApp() {
             React.createElement("div", { className: "flex flex-col gap-3 mt-1 lg:grid lg:grid-cols-2 lg:gap-4 lg:mt-2" },
                 choiceTile({ Icon: Layers, label: 'Cards MCQ Mode', noun: 'card', accent: COLORS.cardsAccent, accentBg: COLORS.cardsAccentBg, count: deckMcqAll.length, dueCount: dueMcqCount, readyPct: mcqReadyPct, onClick: () => { setWriteMode(false); setView('deck'); } }),
                 choiceTile({ Icon: BookOpen, label: 'Notes', noun: 'note', accent: COLORS.notesAccent, accentBg: COLORS.notesAccentBg, count: deckNotesAll.length, plain: true, onClick: () => setView('notes') }),
-                React.createElement("div", { className: "flex flex-col lg:col-span-2" },
-                    choiceTile({ Icon: Pencil, label: 'Cards Writing Mode', noun: 'card', accent: COLORS.cardsAccent, accentBg: COLORS.cardsAccentBg, count: deckWritingAll.length, dueCount: dueWritingCount, readyPct: writingReadyPct, onClick: () => { setWriteMode(true); setView('deck'); } })))));
+                React.createElement("div", { className: "flex flex-col" },
+                    choiceTile({ Icon: Pencil, label: 'Cards Writing Mode', noun: 'card', accent: COLORS.cardsAccent, accentBg: COLORS.cardsAccentBg, count: deckWritingAll.length, dueCount: dueWritingCount, readyPct: writingReadyPct, onClick: () => { setWriteMode(true); setView('deck'); } })),
+// [Long Answer + AI] tile for the new mode.
+                choiceTile({ Icon: Brain, label: 'Long Answers AI Writing Mode', noun: 'card', accent: COLORS.cardsAccent, accentBg: COLORS.cardsAccentBg, count: deckLong.length, dueCount: deckLong.filter((c) => c.sr && c.sr.due <= today).length, readyPct: deckLong.length ? Math.round((deckLong.filter((c) => !c.sr || c.sr.due > today).length / deckLong.length) * 100) : 0, onClick: () => { setWriteMode(false); setView('long'); } }))));
         // =====================================================================
         // SECTION: DECK VIEW  (search: SECTION: DECK VIEW)
         // Redesigned 2026-07-20: Review Due — the only action here that writes to
@@ -3327,6 +3350,14 @@ export default function FlashcardDrillApp() {
         // padding unified with the rest of the app's due-pill convention.
         // =====================================================================
     }
+// [Long Answer + AI] new screen; saves and backs up long cards.
+    else if (view === 'long' && selectedDeck) {
+        const id = selectedDeck.id;
+        const commit = (next) => { persistCards(next); triggerAutoBackup({ cards: true, deckId: id }, undefined, next); };
+        content = React.createElement(LongAI, { key: id, deck: selectedDeck, colors: COLORS, BackHeader, MathText, cards: cards.filter((c) => c.deckId === id && cardMode(c) === 'long'), onBack: () => setView('deckChoice'),
+            onImport: (parsed, replace) => commit([...(replace ? cards.filter((c) => !(c.deckId === id && cardMode(c) === 'long')) : cards), ...parsed.map((c) => ({ ...c, deckId: id, sr: defaultSr(), difficulty: 'good', updatedAt: Date.now() }))]),
+            onGrade: (cardId, patch) => commit(cards.map((c) => (c.id === cardId ? { ...c, ...patch, updatedAt: Date.now() } : c))) });
+    }
     else if (view === 'notes' && selectedDeck) {
         const deckNotes = notes.filter((n) => n.deckId === selectedDeck.id);
         const sortedNotes = [...deckNotes].sort((a, b) => {
@@ -3359,6 +3390,10 @@ export default function FlashcardDrillApp() {
                 React.createElement("button", { onClick: () => { setImportOrigin('deck'); noteFileInputRef.current && noteFileInputRef.current.click(); }, style: { backgroundColor: COLORS.accent, color: COLORS.onAccent, ...fontStyle }, className: "flex-1 rounded-lg px-3 py-2 text-white text-xs font-bold flex items-center justify-center gap-1 transition-transform duration-150 active:scale-[0.97]" },
                     React.createElement(FileText, { size: 14 }),
                     " From File")),
+// [Long Answer + AI] make a note from all deck cards.
+            React.createElement(AiNote, { colors: COLORS, label: "AI note from this deck’s cards", task: 'Write clear, well organised revision notes from these flashcards.',
+                source: () => { const list = cards.filter((c) => c.deckId === selectedDeck.id); if (!list.length) throw new Error('This deck has no cards yet.'); return list.map((c) => `Q: ${c.question}\nA: ${c.correctAnswer}${c.solution ? `\nWhy: ${c.solution}` : ''}`).join('\n\n'); },
+                onNote: (html) => addAiNote(selectedDeck.id, `${selectedDeck.name} – AI notes`, html) }),
             React.createElement("div", { className: "flex flex-col gap-2" },
                 sortedNotes.map((n) => {
                     return (React.createElement("button", { key: n.id, onClick: () => { setSelectedNoteId(n.id); setView('noteRead'); }, className: "w-full text-left rounded-xl border-2 px-4 py-3 flex items-center justify-between gap-2 shadow-sm transition-transform duration-150 active:scale-[0.98]", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
@@ -3411,7 +3446,10 @@ export default function FlashcardDrillApp() {
                     n.contentType !== 'html' && React.createElement("button", { onClick: () => window.confirm('Convert to an editable note? Math will show as plain source text.') && saveNote(n.id, { body: marked.parse(n.body), contentType: 'rich' }, true), className: "flex-1 rounded-lg border-2 py-2 text-sm font-bold", style: { color: COLORS.accent, borderColor: COLORS.accent } }, "Edit"),
                     immersiveButton),
                 body)
-            : React.createElement(NoteEditor, { key: n.id, note: n, colors: COLORS, onSave: saveNote, onBack: () => setView('notes') });
+            : React.createElement("div", { className: "flex flex-col gap-3" },
+// [Long Answer + AI] format a copy; the original stays.
+                React.createElement(AiNote, { key: `ai_${n.id}`, colors: COLORS, label: "Format with AI (makes a copy)", task: 'Format this note neatly. Do not remove anything.', source: () => { if (!n.body.trim()) throw new Error('This note is empty.'); return n.body; }, onNote: (html) => addAiNote(n.deckId, `${n.title} (formatted)`, html) }),
+                React.createElement(NoteEditor, { key: n.id, note: n, colors: COLORS, onSave: saveNote, onBack: () => setView('notes') }));
         // =====================================================================
         // SECTION: FLIP SCREEN  (search: SECTION: FLIP SCREEN)
         // Tap-to-reveal card. Never affects scheduling or difficulty.
@@ -3629,6 +3667,8 @@ export default function FlashcardDrillApp() {
     else if (view === 'settings') {
         content = (React.createElement("div", { className: "flex flex-col gap-4" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => { setView('home'); setConfirmReset(false); setConfirmSignOut(false); }, title: "Settings" }),
+// [Long Answer + AI] API key box and instructions.
+            React.createElement(KeySettings, { colors: COLORS }),
             React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                 React.createElement("label", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold block mb-2" }, "Cards per cycle"),
                 React.createElement("div", { className: "flex gap-2" },
@@ -4019,6 +4059,8 @@ export default function FlashcardDrillApp() {
         const deckCardsHere = [
             ...cards.filter((c) => c.deckId === editZoneDeckId && cardMode(c) === 'mcq'),
             ...cards.filter((c) => c.deckId === editZoneDeckId && cardMode(c) === 'writing'),
+// [Long Answer + AI] Edit Zone lists long cards too.
+            ...cards.filter((c) => c.deckId === editZoneDeckId && cardMode(c) === 'long'),
         ];
         const q = editZoneQuery.trim().toLowerCase();
         const filteredCards = deckCardsHere.filter((c) => !q || c.question.toLowerCase().includes(q));
@@ -4173,7 +4215,8 @@ export default function FlashcardDrillApp() {
     // focused tasks like practice/flip/import). Edit stageWideViews to move a
     // screen between the two stage widths; mobile markup and behavior are unchanged.
     const isHomeView = view === 'home';
-    const stageWideViews = ['noteRead', 'deck', 'deckChoice', 'notes', 'editZone', 'sheet', 'settings', 'backup'];
+// [Long Answer + AI] 'long' uses the wide desktop layout.
+    const stageWideViews = ['noteRead', 'long', 'deck', 'deckChoice', 'notes', 'editZone', 'sheet', 'settings', 'backup'];
     const stageMaxWidth = isHomeView ? 'lg:max-w-6xl' : 'lg:max-w-4xl';
     const stagePanelClass = '';
     const stagePanelStyle = {};

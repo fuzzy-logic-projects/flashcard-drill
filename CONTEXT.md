@@ -26,6 +26,12 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - Think Time resets MCQ cards only, skips learned.
 - Import syntax (both modes): `$question`, `@answer`, three `@wrong`, optional `@hint`, `#solution` lines. Replace affects same mode only.
 
+## Gemini (`public/gemini.js`)
+- Long cards: `mode:'long'`, `distractors:[]`; `$q @answer [@hint] #explanation`. Own screen (`view==='long'`).
+- Marking: Decisions API `gemini-decision-1`, 0-4 score ×25. ≥95 Strong +2, ≥75 Good +1, ≥50 Weak 0, >10 Poor −1, else Incorrect −1. Good/Strong at L7 → learned. Only Review Due saves.
+- Notes: `gemini-3.6-flash`; always creates a new note (HTML is sanitised).
+- API key: localStorage `flashdrill_gemini_key`, never in Drive backup, removed on sign-out.
+
 ## Notes
 - No spaced repetition. **Add Note** creates in the open deck; **From File** imports `.md/.html`.
 - Editor uses contentEditable + `execCommand`; autosave 500ms; Drive backup on close.
