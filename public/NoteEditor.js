@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { marked } from 'marked';
+import { NoteAI } from './gemini.js';
 const h = React.createElement;
 const CSS = `.fd-doc{outline:0;min-height:60vh;padding:32px 24px;line-height:1.5;font:11pt Arial,sans-serif;overflow-wrap:break-word}
 .fd-doc h1{font-size:20pt}.fd-doc h2{font-size:16pt}.fd-doc h3{font-size:14pt;font-weight:700}.fd-doc h4,.fd-doc h5,.fd-doc h6{font-weight:700}
@@ -140,8 +141,10 @@ export default function NoteEditor({ note, colors, onSave, onBack }) {
   const openLink = (e) => { const a = e.target.closest('a'); if (a) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); } };
   const ink = colors.ink, rule = { borderColor: colors.rule, backgroundColor: colors.card, color: ink };
   return h(React.Fragment, null, h('div', { ref: root, className: 'flex flex-col gap-2' }, h('style', null, CSS),
-    h('div', { className: 'flex gap-2 items-center' }, btn('‹ Notes', 'Back', onBack, { color: ink }),
-      h('input', { defaultValue: note.title, 'aria-label': 'Title', onChange: (e) => change({ title: e.target.value.trim() || 'Untitled note' }), className: 'flex-1 min-w-0 rounded border px-2 py-1 font-bold', style: rule }),
+    h('div', { className: 'flex flex-wrap gap-2 items-center' }, btn('‹ Notes', 'Back', onBack, { color: ink }),
+      h('input', { defaultValue: note.title, 'aria-label': 'Title', onChange: (e) => change({ title: e.target.value.trim() || 'Untitled note' }), className: 'flex-1 min-w-[8rem] rounded border px-2 py-1 font-bold', style: rule }),
+      // [AI notes] Study With AI + Ask AI, just left of Immersive.
+      h(NoteAI, { colors, editor: ed, getHtml: () => ed.current.innerHTML, onApply: (html) => { ed.current.innerHTML = html; input(); }, onChange: input }),
       h('button', { onClick: openReading, title: 'Read-only, full screen', className: 'shrink-0 rounded border px-2 py-1 text-sm font-bold', style: rule }, '⛶ Immersive')),
     h('div', { className: 'fd-bar sticky top-0 z-10 flex flex-wrap items-center gap-1 rounded-lg border p-1 text-sm', style: rule },
       btn('↶', 'Undo (Ctrl+Z)', () => run('undo')), btn('↷', 'Redo (Ctrl+Y)', () => run('redo')), btn('🖨', 'Print', () => window.print()),

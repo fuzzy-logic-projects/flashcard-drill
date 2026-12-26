@@ -3,7 +3,7 @@ import katex from 'katex';
 import NoteEditor, { ImmersiveView } from './NoteEditor.js';
 import { marked } from 'marked';
 // [Long Answer + AI] Gemini code lives in gemini.js.
-import { LongAI, KeySettings, AiNote, parseLong, KEY_NAME } from './gemini.js';
+import { LongAI, KeySettings, AiNote, NoteAI, noteHtml, parseLong, KEY_NAME } from './gemini.js';
 import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun, PanelLeft, Maximize2 } from 'lucide-react';
 // =====================================================================
 // CHANGE LOG — CARDS MODES  (search: CHANGE LOG — CARDS MODES)
@@ -3354,9 +3354,9 @@ export default function FlashcardDrillApp() {
     else if (view === 'long' && selectedDeck) {
         const id = selectedDeck.id;
         const commit = (next) => { persistCards(next); triggerAutoBackup({ cards: true, deckId: id }, undefined, next); };
-        content = React.createElement(LongAI, { key: id, deck: selectedDeck, colors: COLORS, BackHeader, MathText, cards: cards.filter((c) => c.deckId === id && cardMode(c) === 'long'), onBack: () => setView('deckChoice'),
+        content = React.createElement(LongAI, { key: id, deck: selectedDeck, colors: COLORS, BackHeader, MathText, cycleSize, cards: cards.filter((c) => c.deckId === id && cardMode(c) === 'long'), onBack: () => setView('deckChoice'),
             onImport: (parsed, replace) => commit([...(replace ? cards.filter((c) => !(c.deckId === id && cardMode(c) === 'long')) : cards), ...parsed.map((c) => ({ ...c, deckId: id, sr: defaultSr(), difficulty: 'good', updatedAt: Date.now() }))]),
-            onGrade: (cardId, patch) => commit(cards.map((c) => (c.id === cardId ? { ...c, ...patch, updatedAt: Date.now() } : c))) });
+            onGrade: (patches) => commit(cards.map((c) => (patches[c.id] ? { ...c, ...patches[c.id], updatedAt: Date.now() } : c))) });
     }
     else if (view === 'notes' && selectedDeck) {
         const deckNotes = notes.filter((n) => n.deckId === selectedDeck.id);
@@ -3444,12 +3444,11 @@ export default function FlashcardDrillApp() {
             : plain ? React.createElement("div", { className: "flex flex-col gap-4" }, back,
                 React.createElement("div", { className: "flex gap-2" },
                     n.contentType !== 'html' && React.createElement("button", { onClick: () => window.confirm('Convert to an editable note? Math will show as plain source text.') && saveNote(n.id, { body: marked.parse(n.body), contentType: 'rich' }, true), className: "flex-1 rounded-lg border-2 py-2 text-sm font-bold", style: { color: COLORS.accent, borderColor: COLORS.accent } }, "Edit"),
+// [AI notes] same buttons on Markdown/HTML notes; a change turns the note into an editable one.
+                    React.createElement(NoteAI, { key: n.id, colors: COLORS, getHtml: () => noteHtml(n), onApply: (body) => { if (!window.confirm('Apply the AI change? This turns the note into an editable note.')) return false; saveNote(n.id, { body, contentType: 'rich' }, true); } }),
                     immersiveButton),
                 body)
-            : React.createElement("div", { className: "flex flex-col gap-3" },
-// [Long Answer + AI] format a copy; the original stays.
-                React.createElement(AiNote, { key: `ai_${n.id}`, colors: COLORS, label: "Format with AI (makes a copy)", task: 'Format this note neatly. Do not remove anything.', source: () => { if (!n.body.trim()) throw new Error('This note is empty.'); return n.body; }, onNote: (html) => addAiNote(n.deckId, `${n.title} (formatted)`, html) }),
-                React.createElement(NoteEditor, { key: n.id, note: n, colors: COLORS, onSave: saveNote, onBack: () => setView('notes') }));
+            : React.createElement(NoteEditor, { key: n.id, note: n, colors: COLORS, onSave: saveNote, onBack: () => setView('notes') });
         // =====================================================================
         // SECTION: FLIP SCREEN  (search: SECTION: FLIP SCREEN)
         // Tap-to-reveal card. Never affects scheduling or difficulty.
