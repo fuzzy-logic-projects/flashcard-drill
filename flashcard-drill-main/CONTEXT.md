@@ -1,0 +1,53 @@
+# Flashcard Drill — CONTEXT
+
+React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes and optional Google Drive backup. No build step. Cloudflare Worker + static assets; every GitHub push redeploys. Hard refresh after deploy (Ctrl+Shift+R).
+
+## Files
+- `public/index.html`: Tailwind/KaTeX CDN, import map (esm.sh), `window.storage` → localStorage shim (never remove: storage errors are swallowed).
+- `public/FlashcardDrill.compiled.js`: the app, one component, `view` string picks the screen. `grep "SECTION:\|FUNCTION:"` for outline.
+- `public/NoteEditor.js`: note editor; also exports `ImmersiveView` (full-screen read-only overlay) and holds the colour `PALETTE` (Google Docs grid).
+- `worker/index.js`: `/api/auth/{login,callback,token,logout}`; refresh token in KV `FLASHDRILL_SESSIONS` (HttpOnly session cookie). Secret `GOOGLE_CLIENT_SECRET` in dashboard; `GOOGLE_CLIENT_ID` in `wrangler.toml`.
+
+## Data
+- Deck: `{id,name,category,createdAt,strongOffsetSec?,goodOffsetSec?,practiceOrder?}`; order `new|old|difficult|random` (default).
+- Card: `{id,deckId,mode?,phase?,question,correctAnswer,distractors[3],hint?,solution?,createdAt,updatedAt?,sr:{level,due},difficulty}`; difficulty `strong|good|weak|incorrect`.
+- Note: `{id,deckId,title,body,contentType:'rich'|'markdown'|'html',bgColor?,createdAt,modifiedAt,updatedAt?}`. Old `sr` unused.
+- Settings: `{cycleSize}`.
+- Keys: `flashdrill:v2:{decks,cards,notes,settings,fontSize,darkMode,sidebarHidden,backupMeta,driveTokenCache}`.
+
+## Cards
+- MCQ and Writing are separate sets that never mix. Read with `cardMode(card)` (absent = `mcq`) and `cardPhase(card)` (old Writing card without phase = `writing`). `writeMode` picks the set; filter every deck list by mode.
+- Home due/Review All = MCQ only; Writing is reviewed inside a deck.
+- Phases: Writing `mcq→writing→learned`; MCQ `→learned` (`due=LEARNED_DUE`).
+- Levels: `LEVEL_DAYS=[1,2,4,7,15,30,60]`; over 7 clamps. incorrect −1 (not at top), weak same, good +1, strong +2 if new level <60d else +1. Non-miss at top leaves phase. Writing `mcq` phase tops at L5.
+- Only Review Due saves progress; a miss applies once per session. Race, Practice All, by Difficulty, Flip, Sheet, Learned are read-only.
+- MCQ tier: answer time vs 0.4s/word. Writing: try 1/2/3/fail = strong/good/weak/incorrect; ignores case, extra spaces, one trailing punctuation.
+- Sessions split into `cycleSize` cycles; MCQ misses trigger review rounds.
+- Think Time resets MCQ cards only, skips learned.
+- Import syntax (both modes): `$question`, `@answer`, three `@wrong`, optional `@hint`, `#solution` lines. Replace affects same mode only.
+
+## Notes
+- No spaced repetition. **Add Note** creates in the open deck; **From File** imports `.md/.html`.
+- Editor uses contentEditable + `execCommand`; autosave 500ms; Drive backup on close.
+- Markdown is read-only until **Edit** converts it (math becomes source); HTML stays read-only (sandboxed iframe).
+- **Immersive view** (all note types): only the note, no edits; exit with ✕ or Esc. Rich notes show a snapshot of the editor, which is `inert` behind it. Markdown/HTML use `immersive` state in the app. Checkboxes can't be toggled; links open in a new tab.
+- Text, highlight and page colours use a preset swatch popover plus a Custom picker.
+- Missing: comments, tables, find/replace, collaboration, version history.
+
+## Drive backup
+- Files: `decks.json`, `settings.json`, `deck-{id}-cards.json`, `deck-{id}-notes.json`; upload only the changed `scope`. Practice uploads on exit.
+- Merge: decks by category+name; cards by mode+question; rich notes by id, other notes by title; newest `updatedAt` wins.
+- `decks.json`: merge with Drive before writing; `deletedDeckIds` tombstones deletions. Deletions don't auto-backup.
+- Sign-in: auto restore/merge; asks only when both sides have unique decks. Sign-out backs up, then wipes local data.
+- All token requests go through `requestDriveToken` (shared mutex, timeout); pass a fresh token explicitly, not from state.
+
+## UI and traps
+- Theme: Peacock (teal), Atkinson Hyperlegible, bold outline (CSS in `index.html`). Sidebar uses `navBg`/`navInk`; text on accent uses `onAccent`. A white note page is shown in the card colour.
+- Desktop `lg:` sidebar (can be hidden; floating button brings it back), mobile header. Wide views: `noteRead,deck,deckChoice,notes,editZone,sheet,settings,backup`.
+- Keep difficulty `tiers` arrays in sync (Good uses `COLORS.incorrect`); keep Cards (blue)/Notes (violet) accents consistent; keep WCAG AA.
+- Flex shrinking needs `min-w-0`. No `overflow` on app outer panel (breaks sticky).
+- Note tables: `.note-table-wrap` scrolls, table is `min-width:max-content`; no word-break on cells.
+- Replacing a `view` branch: stop at the next `else if`.
+
+## Testing
+`node --check` (as `.mjs`) is not enough: run ESLint `no-undef`, bundle with esbuild, click every screen in jsdom with seeded cards. Untested: Race, editor formatting/shortcuts/print, Drive sync.
