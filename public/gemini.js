@@ -1,7 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { marked } from 'marked';
 const h = React.createElement;
-export const KEY_NAME = 'flashdrill_gemini_key'; // kept out of Drive backups
+export const KEY_NAME = 'flashdrill_gemini_key'; // its own Drive file, never in downloaded backups
+export const KEY_FILE = 'gemini-key.json';
+const KEY_TIME = 'flashdrill_gemini_key_at';
+export const forgetKey = () => { try { localStorage.removeItem(KEY_NAME); localStorage.removeItem(KEY_TIME); } catch (e) { } };
+// Newest change wins. An empty key means "removed", so removal also reaches other devices.
+export async function syncKey(drive) {
+    const remote = await drive.read();
+    const key = localStorage.getItem(KEY_NAME) || '', at = Number(localStorage.getItem(KEY_TIME)) || 0;
+    if (remote && (remote.updatedAt > at || (!key && !at))) {
+        if (remote.key) localStorage.setItem(KEY_NAME, remote.key); else localStorage.removeItem(KEY_NAME);
+        localStorage.setItem(KEY_TIME, String(remote.updatedAt || 0));
+    } else if ((key || at) && (!remote || at > remote.updatedAt)) await drive.write({ key, updatedAt: at });
+}
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
 const DAYS = [1, 2, 4, 7, 15, 30, 60];
 const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return d.toISOString().slice(0, 10); };
@@ -169,11 +181,18 @@ export function LongAI({ deck, cards, cycleSize, colors: C, BackHeader, MathText
         u.btn('Replace all Long Answer cards', () => add(true), !text.trim(), true));
 }
 
-export function KeySettings({ colors: C }) {
+export function KeySettings({ colors: C, sync }) {
     const u = ui(C);
     const [key, setKey] = useState(readKey);
     const [msg, setMsg] = useState('');
-    const save = () => { try { key.trim() ? localStorage.setItem(KEY_NAME, key.trim()) : localStorage.removeItem(KEY_NAME); setMsg(key.trim() ? 'Key saved.' : 'Key removed.'); } catch (e) { setMsg('Could not save.'); } };
+    useEffect(() => { const first = readKey(); sync().then((ok) => ok && setKey((now) => (now === first ? readKey() : now))); }, []);
+    const save = async () => {
+        const value = key.trim(), done = value ? 'Key saved' : 'Key removed';
+        try { value ? localStorage.setItem(KEY_NAME, value) : localStorage.removeItem(KEY_NAME); localStorage.setItem(KEY_TIME, String(Date.now())); }
+        catch (e) { setMsg('Could not save.'); return; }
+        setMsg(`${done}. Checking Google Drive…`);
+        setMsg((await sync()) ? `${done} here and in Google Drive.` : `${done} in this browser only. Drive was not updated.`);
+    };
     return h('div', { className: 'rounded-xl border-2 p-4 flex flex-col gap-2', style: u.box },
         h('div', { className: 'font-bold text-sm' }, 'Gemini API key'),
         h('ol', { className: 'list-decimal pl-5 text-sm' },
@@ -181,7 +200,7 @@ export function KeySettings({ colors: C }) {
             h('li', null, 'Tap “Create API key”.'),
             h('li', null, 'Copy the key.'),
             h('li', null, 'Paste it below and tap Save.')),
-        u.note('The key stays in this browser. It is not backed up. On Google’s free tier, Google may use what you send to improve its products.'),
+        u.note('The key is saved in this browser. If you sign in to Google Drive, it is also saved there in its own file. It is not part of downloaded backups. On Google’s free tier, Google may use what you send to improve its products.'),
         h('input', { type: 'password', value: key, onChange: (e) => setKey(e.target.value), placeholder: 'Paste key', autoComplete: 'off', className: 'w-full rounded-lg border-2 p-2 text-sm', style: u.box }),
         u.btn('Save', save),
         u.note(msg));

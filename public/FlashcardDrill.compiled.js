@@ -3,7 +3,7 @@ import katex from 'katex';
 import NoteEditor, { ImmersiveView } from './NoteEditor.js';
 import { marked } from 'marked';
 // [Long Answer + AI] Gemini code lives in gemini.js.
-import { LongAI, KeySettings, AiNote, NoteAI, noteHtml, parseLong, KEY_NAME } from './gemini.js';
+import { LongAI, KeySettings, AiNote, NoteAI, noteHtml, parseLong, syncKey, forgetKey, KEY_FILE } from './gemini.js';
 import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun, PanelLeft, Maximize2 } from 'lucide-react';
 // =====================================================================
 // CHANGE LOG — CARDS MODES  (search: CHANGE LOG — CARDS MODES)
@@ -1250,9 +1250,27 @@ export default function FlashcardDrillApp() {
     // next sign-in on any device can restore from it. Runs one last silent backup
     // first (best-effort, using the token we already have) so nothing created
     // since the last backup is lost once local storage is cleared below.
+    // [AI key] two-way sync of gemini-key.json. Returns true only if Drive was reached.
+    async function syncGeminiKey(given) {
+        try {
+            const token = given || (googleSignedIn ? await getDriveAccessToken() : null);
+            if (!token)
+                return false;
+            await syncKey({
+                read: async () => { const id = await driveFindFileIdByName(token, KEY_FILE); return id ? driveFetchJson(token, id) : null; },
+                write: (value) => driveUploadNamedFile(token, KEY_FILE, value),
+            });
+            return true;
+        }
+        catch (e) {
+            return false;
+        }
+    }
     async function handleGoogleSignOut() {
         setSignOutBusy(true);
         try {
+            // [AI key] upload before the local wipe; never wait more than 10s.
+            await Promise.race([syncGeminiKey(), new Promise((resolve) => setTimeout(resolve, 10000))]);
             if (driveAccessToken) {
                 try {
                     // Best-effort only — sign-out must never hang waiting on Drive.
@@ -1286,7 +1304,7 @@ export default function FlashcardDrillApp() {
             setCards([]);
             setNotes([]);
 // [Long Answer + AI] sign-out removes the API key.
-            try { localStorage.removeItem(KEY_NAME); } catch (e) { }
+            forgetKey();
             setCycleSize(10);
             setCycleSizeDraft('10');
             setFontSizePx(18);
@@ -1690,6 +1708,7 @@ export default function FlashcardDrillApp() {
     // explicit restore), never on every edit.
     async function syncAfterSignIn(token) {
         try {
+            await syncGeminiKey(token); // [AI key] restore it on a new device
             const filesByName = await driveListAppFiles(token);
             await migrateLegacyDriveBackupIfNeeded(token, filesByName);
             const decksFile = filesByName.get(DRIVE_DECKS_FILENAME);
@@ -3667,7 +3686,7 @@ export default function FlashcardDrillApp() {
         content = (React.createElement("div", { className: "flex flex-col gap-4" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => { setView('home'); setConfirmReset(false); setConfirmSignOut(false); }, title: "Settings" }),
 // [Long Answer + AI] API key box and instructions.
-            React.createElement(KeySettings, { colors: COLORS }),
+            React.createElement(KeySettings, { colors: COLORS, sync: () => syncGeminiKey() }),
             React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                 React.createElement("label", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold block mb-2" }, "Cards per cycle"),
                 React.createElement("div", { className: "flex gap-2" },
