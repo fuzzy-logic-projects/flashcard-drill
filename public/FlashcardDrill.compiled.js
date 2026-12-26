@@ -3389,6 +3389,555 @@ export default function FlashcardDrillApp() {
                 React.createElement("button", { onClick: () => window.confirm('Convert to an editable note? Math will show as plain source text.') && saveNote(n.id, { body: marked.parse(n.body), contentType: 'rich' }, true), className: "rounded-lg border-2 py-2 text-sm font-bold", style: { color: COLORS.accent, borderColor: COLORS.accent } }, "Edit"),
                 React.createElement(NoteBody, { text: n.body }))
             : React.createElement(NoteEditor, { key: n.id, note: n, colors: COLORS, onSave: saveNote, onBack: () => setView('notes') });
+        // =====================================================================
+        // SECTION: FLIP SCREEN  (search: SECTION: FLIP SCREEN)
+        // Tap-to-reveal card. Never affects scheduling or difficulty.
+        // Redesigned 2026-07-20: added a thin progress bar under the header (same
+        // track/fill language as Practice's), which fills through when a card's
+        // answer is revealed, not just on advance. Card frame and Next Card
+        // button gained shadow-sm/press feedback. Finished state still renders
+        // the shared StampScreen component (defined near the bottom of the file,
+        // just above SECTION: SESSION SUMMARY) — restyled once there, applies here too.
+        // =====================================================================
+    }
+    else if (view === 'learned' && selectedDeck) {
+        const list = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode && cardPhase(c) === 'learned');
+        const ids = list.map((c) => c.id);
+        const mcqIds = list.filter((c) => c.distractors && c.distractors.length >= 3).map((c) => c.id);
+        const order = selectedDeck.practiceOrder || 'random';
+        const label = `${selectedDeck.name} · Learned`;
+        const btn = (text, onClick, pool) => React.createElement("button", { key: text, onClick, disabled: !pool.length, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold disabled:opacity-50 active:scale-[0.98]" }, `${text} (${pool.length})`);
+        content = (React.createElement("div", { className: "flex flex-col gap-3" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('deck'), title: label }),
+            React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs -mt-1" }, "Never due \u00B7 study only"),
+            React.createElement(PracticeOrderSelect, { colors: COLORS, fontStyle: monoStyle, value: order, onChange: (o) => updateDeckPracticeOrder(selectedDeck.id, o) }),
+            btn('MCQ Mode', () => beginSession(mcqIds, 'learned', label, false, order, true), mcqIds),
+            writeMode && btn('Writing Mode', () => beginSession(ids, 'learned', label, false, order), ids),
+            btn('Race Mode', () => goToRaceSetup(mcqIds, label, 'learned', order), mcqIds),
+            btn('Flip Through', () => startFlip(ids, 'learned', order), ids),
+            btn('View as Sheet', () => { setSheetFilterIds(ids); setView('sheet'); }, ids)));
+    }
+    else if (view === 'flip') {
+        const flipCard = flipOrder.length && flipIndex < flipOrder.length ? cards.find((c) => c.id === flipOrder[flipIndex]) : null;
+        if (flipCard) {
+            // flipProgress counts the current card as "in progress" once its answer is
+            // revealed, so the bar visibly ticks forward on each reveal rather than only
+            // on advance — same 150–300ms fill motion as Practice's top bar.
+            const flipProgress = flipOrder.length ? ((flipIndex + (flipShowAnswer ? 1 : 0)) / flipOrder.length) * 100 : 0;
+            content = (React.createElement("div", { className: "flex flex-col gap-4" },
+                React.createElement("div", { className: "flex justify-between items-center" },
+                    React.createElement("button", { onClick: () => setView(returnView), style: { color: COLORS.inkFaint }, className: "p-1 rounded-full transition-transform duration-150 active:scale-90" },
+                        React.createElement(ChevronLeft, { size: 20 })),
+                    React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs tracking-widest" },
+                        selectedDeck ? `${selectedDeck.name.toUpperCase()} · ` : '',
+                        "FLIP ",
+                        flipIndex + 1,
+                        "/",
+                        flipOrder.length),
+                    React.createElement("div", { style: { width: 28 } })),
+                React.createElement("div", { className: "w-full h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } },
+                    React.createElement("div", { className: "h-full rounded-full transition-all duration-300", style: { width: `${flipProgress}%`, backgroundColor: COLORS.accent } })),
+                React.createElement("button", { onClick: () => !flipShowAnswer && setFlipShowAnswer(true), className: "w-full rounded-2xl border-2 px-5 py-8 text-left shadow-sm transition-transform duration-150 active:scale-[0.99] focus:outline-none focus:ring-2", style: { borderColor: COLORS.ink, backgroundColor: COLORS.card } },
+                    React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs uppercase tracking-widest mb-2" }, "Question"),
+                    React.createElement(MathText, { text: flipCard.question, style: { ...fontStyle, color: COLORS.ink }, className: "text-base leading-relaxed font-medium mb-4 block" }),
+                    flipShowAnswer ? (React.createElement(React.Fragment, null,
+                        React.createElement("div", { style: { ...monoStyle, color: COLORS.green }, className: "text-xs uppercase tracking-widest mb-1" }, "Answer"),
+                        React.createElement(MathText, { text: flipCard.correctAnswer, style: { ...fontStyle, color: COLORS.ink }, className: "text-base font-medium block" }),
+                        flipCard.hint && (React.createElement("p", { style: { ...fontStyle, color: COLORS.mustardText }, className: "text-xs mt-3 italic" },
+                            "Hint: ",
+                            React.createElement(MathText, { text: flipCard.hint }))),
+                        flipCard.solution && (React.createElement("p", { style: { ...fontStyle, color: COLORS.solutionText }, className: "text-xs mt-2 italic" },
+                            "Solution: ",
+                            React.createElement(MathText, { text: flipCard.solution }))))) : (React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" }, "Tap to reveal answer"))),
+                flipShowAnswer && (React.createElement("button", { onClick: () => {
+                        if (flipIndex + 1 < flipOrder.length) {
+                            setFlipIndex(flipIndex + 1);
+                            setFlipShowAnswer(false);
+                        }
+                        else {
+                            setFlipIndex(flipOrder.length);
+                        }
+                    }, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide transition-transform duration-200 active:scale-[0.98]" }, "Next Card"))));
+        }
+        else {
+            content = (React.createElement(StampScreen, { colors: COLORS, tone: "navy", title: "DECK COMPLETE", subtitle: `${flipOrder.length} card${flipOrder.length !== 1 ? 's' : ''} reviewed · flip-through, not scheduled`, buttonLabel: "Back", onContinue: () => setView(returnView) }));
+        }
+        // =====================================================================
+        // SECTION: SHEET SCREEN  (search: SECTION: SHEET SCREEN)
+        // All Q&A pairs listed at once, scrollable. Never affects scheduling.
+        // Redesigned 2026-07-20: lowest-risk screen in this batch — no new
+        // interactivity (still pure static scroll). Row rhythm only: the bare
+        // "1." index prefix became a small rounded chip (matches the Practice
+        // option-letter badge motif), rows gained shadow-sm and a touch more
+        // padding, and each row's text column got min-w-0 as a defensive guard
+        // against KaTeX math forcing row overflow (a flex item without min-w-0
+        // can be forced wider than its container by long inline math — same
+        // failure mode worth guarding against here even though it hasn't been
+        // reported on this screen).
+        // =====================================================================
+    }
+    else if (view === 'sheet' && selectedDeck) {
+        const baseIds = sheetFilterIds || cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode).map((c) => c.id);
+        const sheetIds = orderPool(baseIds, selectedDeck.practiceOrder || 'random', cards);
+        content = (React.createElement("div", { className: "flex flex-col gap-4" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView(sheetFilterIds ? 'learned' : 'deck'), title: `${selectedDeck.name} · Sheet` }),
+            sheetIds.length === 0 ? (React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm" }, "This deck is empty.")) : (React.createElement("div", { className: "flex flex-col gap-3.5" }, sheetIds.map((id, i) => {
+                const c = cards.find((cc) => cc.id === id);
+                if (!c)
+                    return null;
+                return (React.createElement("div", { key: id, className: "rounded-xl border-2 px-4 py-3.5 shadow-sm", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
+                    React.createElement("div", { className: "flex items-start gap-2.5" },
+                        React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint, backgroundColor: COLORS.neutralBg }, className: "shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" }, i + 1),
+                        React.createElement("div", { className: "flex-1 min-w-0" },
+                            React.createElement(MathText, { text: c.question, style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-medium block" }),
+                            React.createElement(MathText, { text: c.correctAnswer, style: { ...fontStyle, color: COLORS.green }, className: "text-sm font-bold mt-1 block" }),
+                            c.hint && (React.createElement("div", { style: { ...fontStyle, color: COLORS.mustard }, className: "text-xs mt-1 italic" },
+                                "Hint: ",
+                                React.createElement(MathText, { text: c.hint }))),
+                            c.solution && (React.createElement("div", { style: { ...fontStyle, color: COLORS.solution }, className: "text-xs mt-1 italic" },
+                                "Solution: ",
+                                React.createElement(MathText, { text: c.solution })))))));
+            })))));
+        // =====================================================================
+        // SECTION: DIFFICULTY TIERS SCREEN  (search: SECTION: DIFFICULTY TIERS)
+        // The Strong / Good / Weak / Incorrect picker — part of Flashcards Race now
+        // (reached from the deck screen's "Practice by Difficulty" button). The
+        // Practice Order dropdown here is the ephemeral raceOrderChoice — never saved,
+        // reset to 'random' each time this screen is entered — carried forward to
+        // whichever tier gets picked (see SECTION: DIFFICULTY MODES SCREEN below).
+        // Tile colors (same mapping as Session Summary — kept in sync, both arrays
+        // edited together): Strong=COLORS.green/greenBg, Good=COLORS.incorrect/
+        // incorrectBg, Weak=COLORS.mustard/mustardBg, Incorrect=COLORS.red/redBg.
+        // =====================================================================
+    }
+    else if (view === 'difficultyTiers' && selectedDeck) {
+        const deckCards = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode);
+        const tierCards = { strong: [], good: [], weak: [], incorrect: [] };
+        deckCards.forEach((c) => {
+            const d = ['strong', 'weak', 'incorrect'].includes(c.difficulty) ? c.difficulty : 'good';
+            tierCards[d].push(c);
+        });
+        const tiers = [
+            { key: 'strong', label: 'Strong Cards', color: COLORS.green, bg: COLORS.greenBg },
+            { key: 'good', label: 'Good Cards', color: COLORS.incorrect, bg: COLORS.incorrectBg },
+            { key: 'weak', label: 'Weak Cards', color: COLORS.mustard, bg: COLORS.mustardBg },
+            { key: 'incorrect', label: 'Incorrect Cards', color: COLORS.red, bg: COLORS.redBg },
+        ];
+        content = (React.createElement("div", { className: "flex flex-col gap-3" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('deck'), title: `${selectedDeck.name} · By Difficulty` }),
+            React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs -mt-1" }, "Doesn't affect scheduling or difficulty \u2014 pick a tier to study."),
+            React.createElement(PracticeOrderSelect, { colors: COLORS, fontStyle: monoStyle, value: raceOrderChoice, onChange: setRaceOrderChoice }),
+            tiers.map((t) => (React.createElement("button", { key: t.key, onClick: () => { setSelectedDifficultyTier(t.key); setView('difficultyModes'); }, disabled: tierCards[t.key].length === 0, className: "w-full rounded-xl border-2 p-4 flex items-center justify-between disabled:opacity-40", style: { borderColor: t.color, backgroundColor: t.bg } },
+                React.createElement("span", { style: { ...fontStyle, color: t.color }, className: "font-bold" }, t.label),
+                React.createElement("span", { style: { ...monoStyle, color: t.color }, className: "text-sm" }, tierCards[t.key].length))))));
+        // =====================================================================
+        // SECTION: DIFFICULTY MODES SCREEN  (search: SECTION: DIFFICULTY MODES)
+        // Normal Practice / Race picker for a chosen difficulty tier. Both are
+        // read-only — see beginSession's affectsProgress=false argument and
+        // startRace's comment. Order was already chosen on the tier picker above
+        // (raceOrderChoice) — no second dropdown here.
+        // =====================================================================
+    }
+    else if (view === 'difficultyModes' && selectedDeck) {
+        const deckCards = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode);
+        const tierLabel = { strong: 'Strong Cards', good: 'Good Cards', weak: 'Weak Cards', incorrect: 'Incorrect Cards' }[selectedDifficultyTier] || '';
+        const tierIds = deckCards
+            .filter((c) => (['strong', 'weak', 'incorrect'].includes(c.difficulty) ? c.difficulty : 'good') === selectedDifficultyTier)
+            .map((c) => c.id);
+        const sessionLabelText = `${selectedDeck.name} · ${tierLabel}`;
+        content = (React.createElement("div", { className: "flex flex-col gap-3" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('difficultyTiers'), title: tierLabel }),
+            React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs -mt-1" },
+                tierIds.length,
+                " card",
+                tierIds.length !== 1 ? 's' : '',
+                " \u00B7 study only, no scheduling or backup impact"),
+            React.createElement("button", { onClick: () => beginSession(tierIds, 'difficultyModes', sessionLabelText, false, raceOrderChoice), disabled: tierIds.length === 0, style: { backgroundColor: tierIds.length ? COLORS.accent : COLORS.disabledBg, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide disabled:opacity-60" }, "Normal Practice"),
+            !writeMode && React.createElement("button", { onClick: () => goToRaceSetup(tierIds, sessionLabelText, 'difficultyModes', raceOrderChoice), disabled: tierIds.length === 0, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold tracking-wide disabled:opacity-50" }, "Race")));
+        // =====================================================================
+        // SECTION: FLASHCARDS RACE ENTRY SCREENS  (search: SECTION: FLASHCARDS RACE ENTRY)
+        // practiceAllModes: Normal Practice / Race picker for the WHOLE deck, reached
+        // from the deck screen's "Practice All · MCQ" button. Has its own ephemeral
+        // Practice Order dropdown (raceOrderChoice) right on this screen, since there's
+        // no earlier tier-picker step here the way there is for Practice by Difficulty.
+        // raceSetup: the time-entry screen — reached by tapping "Race" on either this
+        // screen or the Difficulty Modes screen above. confirmStartRace() reads
+        // racePendingPoolIds/Label/ReturnView/Order (stashed by goToRaceSetup) plus
+        // raceDurationDraft to actually start the race — see startRace.
+        // =====================================================================
+    }
+    else if (view === 'practiceAllModes' && selectedDeck) {
+        const deckCards = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode);
+        const poolIds = deckCards.map((c) => c.id);
+        content = (React.createElement("div", { className: "flex flex-col gap-3" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('deck'), title: `${selectedDeck.name} · Practice All` }),
+            React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs -mt-1" },
+                poolIds.length,
+                " card",
+                poolIds.length !== 1 ? 's' : '',
+                " \u00B7 study only, no scheduling or backup impact"),
+            React.createElement(PracticeOrderSelect, { colors: COLORS, fontStyle: monoStyle, value: raceOrderChoice, onChange: setRaceOrderChoice }),
+            React.createElement("button", { onClick: () => beginSession(poolIds, 'practiceAllModes', selectedDeck.name, false, raceOrderChoice), disabled: poolIds.length === 0, style: { backgroundColor: poolIds.length ? COLORS.accent : COLORS.disabledBg, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide disabled:opacity-60" }, "Normal Practice"),
+            !writeMode && React.createElement("button", { onClick: () => goToRaceSetup(poolIds, selectedDeck.name, 'practiceAllModes', raceOrderChoice), disabled: poolIds.length === 0, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold tracking-wide disabled:opacity-50" }, "Race")));
+    }
+    else if (view === 'raceSetup') {
+        content = (React.createElement("div", { className: "flex flex-col gap-3" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView(racePendingReturnView), title: `${racePendingLabel} · Race Setup` }),
+            React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs -mt-1" },
+                racePendingPoolIds.length,
+                " card",
+                racePendingPoolIds.length !== 1 ? 's' : '',
+                " \u00B7 one attempt per card, no retries \u2014 whatever's left when time runs out is Never Fought"),
+            React.createElement("label", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold block -mb-1" }, "Race Duration (seconds)"),
+            React.createElement("input", { type: "number", min: "5", value: raceDurationDraft, onChange: (e) => setRaceDurationDraft(e.target.value), style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-lg border-2 px-3 py-2 focus:outline-none focus:ring-2" }),
+            React.createElement("button", { onClick: confirmStartRace, disabled: racePendingPoolIds.length === 0, style: { backgroundColor: racePendingPoolIds.length ? COLORS.red : COLORS.disabledBg, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide disabled:opacity-60 mt-1" }, "Start Race")));
+        // =====================================================================
+        // SECTION: SETTINGS SCREEN  (search: SECTION: SETTINGS SCREEN)
+        // Cards-per-cycle, Font Size, Backup & Restore nav, Edit Zone nav, Dark
+        // Mode toggle, Danger Zone, Log Out — in that top-to-bottom order below.
+        // Log Out reuses handleGoogleSignOut (see FUNCTIONS: GOOGLE DRIVE
+        // CONNECTION) — disabled when !googleSignedIn since there's nothing to
+        // sign out of; same action as Backup & Restore's "Sign out" link, just
+        // surfaced here too for direct access. To reorder sections, move their
+        // <div> blocks. (Practice Order used to live here — it's now per-deck;
+        // see updateDeckPracticeOrder.)
+        // =====================================================================
+    }
+    else if (view === 'settings') {
+        content = (React.createElement("div", { className: "flex flex-col gap-4" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => { setView('home'); setConfirmReset(false); setConfirmSignOut(false); }, title: "Settings" }),
+            React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
+                React.createElement("label", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold block mb-2" }, "Cards per cycle"),
+                React.createElement("div", { className: "flex gap-2" },
+                    React.createElement("input", { type: "number", min: 1, value: cycleSizeDraft, onChange: (e) => setCycleSizeDraft(e.target.value), style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-24 rounded-lg border-2 px-3 py-2 text-center focus:outline-none focus:ring-2" }),
+                    React.createElement("button", { onClick: saveCycleSize, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "flex-1 rounded-lg text-white font-bold" }, "Save")),
+                React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs mt-2" },
+                    "Applies to every deck. Currently ",
+                    cycleSize,
+                    " card",
+                    cycleSize !== 1 ? 's' : '',
+                    " per cycle.")),
+            React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
+                React.createElement("label", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold block mb-2" }, "Font Size"),
+                React.createElement("div", { className: "flex items-center gap-2" },
+                    React.createElement("button", { onClick: () => persistFontSize(fontSizePx - 1), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-10 h-10 rounded-lg border-2 font-bold text-lg" }, "\u2212"),
+                    React.createElement("input", { type: "number", min: 12, max: 28, value: fontSizePx, onChange: (e) => {
+                            const v = parseInt(e.target.value, 10);
+                            if (!Number.isNaN(v))
+                                persistFontSize(v);
+                        }, style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-20 rounded-lg border-2 px-3 py-2 text-center focus:outline-none focus:ring-2" }),
+                    React.createElement("button", { onClick: () => persistFontSize(fontSizePx + 1), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "w-10 h-10 rounded-lg border-2 font-bold text-lg" }, "+"),
+                    React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" }, "px (12\u201328)"))),
+            React.createElement("button", { onClick: () => { setDriveNotice(null); setView('backup'); }, className: "w-full text-left rounded-xl border-2 p-4 flex items-center justify-between gap-2", style: { borderColor: COLORS.ink, backgroundColor: COLORS.card } },
+                React.createElement("div", { className: "flex items-center gap-3" },
+                    React.createElement(Cloud, { size: 20, style: { color: COLORS.ink } }),
+                    React.createElement("div", null,
+                        React.createElement("div", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold" }, "Backup & Restore"),
+                        React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" }, "Local file \u00B7 Google Drive \u00B7 Auto-backup")))),
+            React.createElement("button", { onClick: () => {
+                    setEditZoneLevel('categories');
+                    setEditZoneCategory(null);
+                    setEditZoneDeckId(null);
+                    setEditZoneQuery('');
+                    setEditZoneNotice('');
+                    setView('editZone');
+                }, className: "w-full text-left rounded-xl border-2 p-4 flex items-center justify-between gap-2", style: { borderColor: COLORS.ink, backgroundColor: COLORS.card } },
+                React.createElement("div", { className: "flex items-center gap-3" },
+                    React.createElement(Pencil, { size: 20, style: { color: COLORS.ink } }),
+                    React.createElement("div", null,
+                        React.createElement("div", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold" }, "Edit Zone"),
+                        React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" }, "Rename or delete categories, decks, and cards")))),
+            React.createElement("div", { className: "rounded-xl border-2 p-4 flex items-center justify-between", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
+                React.createElement("span", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold" }, "Dark Mode"),
+                React.createElement("button", { onClick: () => persistDarkMode(!darkMode), style: { backgroundColor: darkMode ? COLORS.ink : COLORS.rule }, className: "w-12 h-7 rounded-full relative transition-colors" },
+                    React.createElement("span", { className: "absolute top-0.5 w-6 h-6 rounded-full bg-white transition-all", style: { left: darkMode ? '22px' : '2px' } }))),
+            React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.red, backgroundColor: COLORS.card } },
+                React.createElement("div", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold mb-2" }, "Danger Zone"),
+                !confirmReset ? (React.createElement("button", { onClick: () => setConfirmReset(true), disabled: decks.length === 0, style: { color: COLORS.red, ...fontStyle }, className: "flex items-center gap-2 text-sm font-bold disabled:opacity-40" },
+                    React.createElement(Trash2, { size: 16 }),
+                    " Reset All Data (",
+                    decks.length,
+                    " deck",
+                    decks.length !== 1 ? 's' : '',
+                    ")")) : (React.createElement("div", { className: "flex flex-col gap-2" },
+                    React.createElement("p", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm" }, "This deletes every deck and card permanently."),
+                    React.createElement("div", { className: "flex gap-2" },
+                        React.createElement("button", { onClick: resetEverything, style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-sm font-bold py-2" }, "Yes, Delete Everything"),
+                        React.createElement("button", { onClick: () => setConfirmReset(false), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2" }, "Cancel"))))),
+            !confirmSignOut ? (React.createElement("button", { onClick: () => setConfirmSignOut(true), disabled: !googleSignedIn, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "w-full rounded-xl border-2 py-3 font-bold flex items-center justify-center gap-2 text-sm disabled:opacity-40 transition-transform active:scale-[0.98]" },
+                React.createElement(LogOut, { size: 16 }),
+                " Log Out")) : (React.createElement("div", { className: "rounded-xl border-2 p-4 flex flex-col gap-2", style: { borderColor: COLORS.red, backgroundColor: COLORS.card } },
+                React.createElement("p", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm" }, "Sign out of Google Drive? This clears decks, cards, and notes stored on this device \u2014 they stay backed up in Drive, so signing back in restores them."),
+                React.createElement("div", { className: "flex gap-2" },
+                    React.createElement("button", { onClick: handleGoogleSignOut, disabled: signOutBusy, style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-sm font-bold py-2 flex items-center justify-center gap-2 disabled:opacity-60" }, signOutBusy ? React.createElement(RefreshCw, { size: 16, className: "animate-spin" }) : React.createElement(LogOut, { size: 16 }), " ", signOutBusy ? 'Logging out\u2026' : 'Yes, Log Out'),
+                    React.createElement("button", { onClick: () => setConfirmSignOut(false), disabled: signOutBusy, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2 disabled:opacity-40" }, "Cancel"))))));
+        // =====================================================================
+        // SECTION: BACKUP & RESTORE SCREEN  (search: SECTION: BACKUP SCREEN)
+        // Local backup/restore buttons, Google Drive status + backup/restore/
+        // sign-out, sign-in-sync prompt (Keep & Merge vs Rewrite).
+        // =====================================================================
+    }
+    else if (view === 'backup') {
+        const noticeColor = driveNotice?.tone === 'error' ? COLORS.red : driveNotice?.tone === 'success' ? COLORS.green : COLORS.mustard;
+        const noticeBg = driveNotice?.tone === 'error' ? COLORS.redBg : driveNotice?.tone === 'success' ? COLORS.greenBg : COLORS.mustardBg;
+        content = (React.createElement("div", { className: "flex flex-col gap-4" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => { setView('settings'); setPendingRestore(null); setSignInSyncPrompt(null); setConfirmSignOut(false); }, title: "Backup & Restore" }),
+            React.createElement("input", { ref: restoreFileInputRef, type: "file", accept: ".json,application/json", onChange: handleRestoreFileSelected, className: "hidden" }),
+            driveNotice && (React.createElement("div", { className: "rounded-lg border-2 px-3 py-2 flex items-start gap-2", style: { borderColor: noticeColor, backgroundColor: noticeBg } },
+                driveNotice.tone === 'error' ? (React.createElement(AlertTriangle, { size: 16, style: { color: noticeColor }, className: "shrink-0 mt-0.5" })) : (React.createElement(Check, { size: 16, style: { color: noticeColor }, className: "shrink-0 mt-0.5" })),
+                React.createElement("span", { style: { ...fontStyle, color: noticeColor }, className: "text-xs leading-relaxed" }, driveNotice.text))),
+            pendingRestore && (React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.mustard, backgroundColor: COLORS.mustardBg } },
+                React.createElement("div", { style: { ...fontStyle, color: COLORS.mustardText }, className: "text-sm font-bold mb-1" },
+                    "Restore from ",
+                    pendingRestore.source === 'drive' ? 'Google Drive' : 'file',
+                    "?"),
+                React.createElement("p", { style: { ...monoStyle, color: COLORS.mustardText }, className: "text-xs mb-3 leading-relaxed" },
+                    "This replaces every deck and card currently on this device with the backup",
+                    pendingRestore.payload.exportedAt ? ` from ${formatTimestamp(pendingRestore.payload.exportedAt)}` : '',
+                    ". It can't be undone."),
+                React.createElement("div", { className: "flex gap-2" },
+                    React.createElement("button", { onClick: applyPendingRestore, style: { backgroundColor: COLORS.mustard, ...fontStyle }, className: "flex-1 rounded-lg text-white text-sm font-bold py-2" }, "Restore"),
+                    React.createElement("button", { onClick: () => setPendingRestore(null), style: { borderColor: COLORS.mustardText, color: COLORS.mustardText, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2" }, "Cancel")))),
+            signInSyncPrompt && (React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.mustard, backgroundColor: COLORS.mustardBg } },
+                React.createElement("div", { style: { ...fontStyle, color: COLORS.mustardText }, className: "text-sm font-bold mb-1" }, "You already have decks on this device"),
+                React.createElement("p", { style: { ...monoStyle, color: COLORS.mustardText }, className: "text-xs mb-3 leading-relaxed" },
+                    "Your Drive also has a backup",
+                    signInSyncPrompt.drivePayload.exportedAt ? ` from ${formatTimestamp(signInSyncPrompt.drivePayload.exportedAt)}` : '',
+                    ". Rewrite replaces everything on this device with Drive's version. Keep & Merge combines both \u2014 matching decks (same category and name) merge their cards, everything else is kept side by side."),
+                React.createElement("div", { className: "flex gap-2" },
+                    React.createElement("button", { onClick: applySignInMerge, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "flex-1 rounded-lg text-white text-sm font-bold py-2" }, "Keep & Merge"),
+                    React.createElement("button", { onClick: applySignInRewrite, style: { borderColor: COLORS.red, color: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2" }, "Rewrite")))),
+            React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
+                React.createElement("label", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold block mb-1" }, "Local Backup"),
+                React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs mb-3" }, "Saves a .json file with every deck, card, and spaced-repetition progress value. Works fully offline, right here."),
+                React.createElement("div", { className: "flex gap-2" },
+                    React.createElement("button", { onClick: downloadLocalBackup, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "flex-1 rounded-lg text-white text-sm font-bold py-2.5 flex items-center justify-center gap-2" },
+                        React.createElement(Download, { size: 16 }),
+                        " Download"),
+                    React.createElement("button", { onClick: triggerRestoreFilePicker, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2.5 flex items-center justify-center gap-2" },
+                        React.createElement(HardDriveDownload, { size: 16 }),
+                        " Restore File")),
+                React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs mt-2" },
+                    "Last downloaded: ",
+                    formatTimestamp(lastLocalBackupAt))),
+            React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
+                React.createElement("label", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold block mb-1" }, "Google Drive Backup"),
+                React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs mb-3" }, "Signs in with your Google account and stores one hidden backup file in your Drive's app folder \u2014 not visible in your regular Drive files."),
+                !googleSignedIn ? (React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" }, "Not signed in \u2014 use the \"Continue with Google\" button on the home screen to connect.")) : (React.createElement("div", { className: "flex flex-col gap-2" },
+                    React.createElement("div", { className: "flex items-center justify-between" },
+                        React.createElement("span", { style: { ...monoStyle, color: COLORS.green }, className: "text-xs flex items-center gap-1" },
+                            React.createElement(Check, { size: 14 }),
+                            " ",
+                            googleEmail || 'Signed in'),
+                        React.createElement("button", { onClick: () => setConfirmSignOut(true), style: { color: COLORS.inkFaint, ...fontStyle }, className: "text-xs flex items-center gap-1" },
+                            React.createElement(LogOut, { size: 13 }),
+                            " Sign out")),
+                    confirmSignOut && (React.createElement("div", { className: "rounded-lg border-2 p-3 flex flex-col gap-2", style: { borderColor: COLORS.red, backgroundColor: COLORS.card } },
+                        React.createElement("p", { style: { ...monoStyle, color: COLORS.ink }, className: "text-xs leading-relaxed" }, "Sign out of Google Drive? This clears decks, cards, and notes stored on this device \u2014 they stay backed up in Drive, so signing back in restores them."),
+                        React.createElement("div", { className: "flex gap-2" },
+                            React.createElement("button", { onClick: handleGoogleSignOut, disabled: signOutBusy, style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2 flex items-center justify-center gap-2 disabled:opacity-60" }, signOutBusy ? React.createElement(RefreshCw, { size: 14, className: "animate-spin" }) : React.createElement(LogOut, { size: 14 }), " ", signOutBusy ? 'Logging out\u2026' : 'Yes, Log Out'),
+                            React.createElement("button", { onClick: () => setConfirmSignOut(false), disabled: signOutBusy, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2 disabled:opacity-40" }, "Cancel")))),
+                    React.createElement("div", { className: "flex gap-2" },
+                        React.createElement("button", { onClick: () => driveBackupNow(false, { full: true }), disabled: driveBusy, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "flex-1 rounded-lg text-white text-sm font-bold py-2.5 flex items-center justify-center gap-2 disabled:opacity-50" },
+                            React.createElement(RefreshCw, { size: 16 }),
+                            " ",
+                            driveBusy ? 'Working…' : 'Back Up Now'),
+                        React.createElement("button", { onClick: driveRestoreNow, disabled: driveBusy, style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-sm font-bold py-2.5 flex items-center justify-center gap-2 disabled:opacity-50" },
+                            React.createElement(HardDriveDownload, { size: 16 }),
+                            " Restore")),
+                    React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" },
+                        "Last Drive backup: ",
+                        formatTimestamp(lastDriveBackupAt)))),
+                React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs mt-4" }, "Backs up automatically whenever something changes \u2014 new decks, imports, edits, deletions, and practice checkpoints \u2014 no schedule to configure."),
+                !driveConfigured() && (React.createElement("div", { className: "mt-4 rounded-lg border border-dashed px-3 py-2", style: { borderColor: COLORS.mustard, backgroundColor: COLORS.mustardBg } },
+                    React.createElement("p", { style: { ...monoStyle, color: COLORS.mustardText }, className: "text-xs leading-relaxed" }, "Setup needed: this app's /api/auth backend isn't reachable here. Deploy the /functions folder alongside this site on Cloudflare Pages and set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET and the KV binding \u2014 see DEPLOY.md."))))));
+        // =====================================================================
+        // SECTION: EDIT ZONE — CATEGORIES  (search: SECTION: EDIT ZONE CATEGORIES)
+        // Top level of Settings > Edit Zone. Search bar, category list, each
+        // with rename (pencil) and delete (trash) — except "Uncategorized",
+        // which can't be renamed/deleted since it isn't a real stored value.
+        // =====================================================================
+    }
+    else if (view === 'editZone' && editZoneLevel === 'categories') {
+        const grouped = {};
+        decks.forEach((d) => {
+            const key = d.category && d.category.trim() ? d.category.trim() : 'Uncategorized';
+            if (!grouped[key])
+                grouped[key] = [];
+            grouped[key].push(d);
+        });
+        const q = editZoneQuery.trim().toLowerCase();
+        const categoryKeys = Object.keys(grouped)
+            .filter((k) => !q || k.toLowerCase().includes(q))
+            .sort((a, b) => {
+            if (a === 'Uncategorized')
+                return 1;
+            if (b === 'Uncategorized')
+                return -1;
+            return a.localeCompare(b);
+        });
+        content = (React.createElement("div", { className: "flex flex-col gap-3" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('settings'), title: "Edit Zone" }),
+            editZoneNotice && (React.createElement("div", { className: "rounded-lg border-2 px-3 py-2", style: { borderColor: COLORS.mustard, backgroundColor: COLORS.mustardBg } },
+                React.createElement("span", { style: { ...monoStyle, color: COLORS.mustardText }, className: "text-xs" }, editZoneNotice))),
+            React.createElement("div", { className: "relative" },
+                React.createElement(Search, { size: 14, style: { color: COLORS.inkFaint }, className: "absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" }),
+                React.createElement("input", { type: "text", value: editZoneQuery, onChange: (e) => setEditZoneQuery(e.target.value), placeholder: "Search categories\u2026", style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-lg border-2 pl-8 pr-3 py-2 text-sm focus:outline-none focus:ring-2" })),
+            React.createElement("div", { className: "flex flex-col gap-2" },
+                categoryKeys.map((key) => {
+                    const isUncategorized = key === 'Uncategorized';
+                    return (React.createElement("div", { key: key, className: "rounded-lg border p-3", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } }, renamingCategory === key ? (React.createElement("div", { className: "flex flex-col gap-2" },
+                        React.createElement("input", { type: "text", value: renameCategoryDraft, onChange: (e) => setRenameCategoryDraft(e.target.value), style: { ...fontStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-lg border-2 px-3 py-2 text-sm focus:outline-none focus:ring-2" }),
+                        React.createElement("div", { className: "flex gap-2" },
+                            React.createElement("button", { onClick: () => { renameCategory(key, renameCategoryDraft); setRenamingCategory(null); }, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2" }, "Save"),
+                            React.createElement("button", { onClick: () => setRenamingCategory(null), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : confirmDeleteCategory === key ? (React.createElement("div", { className: "flex flex-col gap-2" },
+                        React.createElement("p", { style: { ...fontStyle, color: COLORS.ink }, className: "text-xs" },
+                            "Delete \"",
+                            key,
+                            "\" and all ",
+                            grouped[key].length,
+                            " deck",
+                            grouped[key].length !== 1 ? 's' : '',
+                            " in it? This can't be undone."),
+                        React.createElement("div", { className: "flex gap-2" },
+                            React.createElement("button", { onClick: () => { deleteCategory(key); setConfirmDeleteCategory(null); }, style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2" }, "Yes, Delete"),
+                            React.createElement("button", { onClick: () => setConfirmDeleteCategory(null), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : (React.createElement("div", { className: "flex items-center justify-between gap-2" },
+                        React.createElement("button", { onClick: () => { setEditZoneCategory(key); setEditZoneQuery(''); setEditZoneLevel('decks'); }, className: "flex-1 text-left" },
+                            React.createElement("span", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold" }, key),
+                            React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs block" },
+                                grouped[key].length,
+                                " deck",
+                                grouped[key].length !== 1 ? 's' : '')),
+                        React.createElement("button", { onClick: () => {
+                                setThinkTimeCategoryKey(key);
+                                setThinkTimeDeckId(null);
+                                setThinkTimeStrongDraft('0');
+                                setThinkTimeGoodDraft('0');
+                                setEditZoneLevel('thinkTime');
+                            }, style: { color: COLORS.mustard }, className: "p-1 shrink-0" },
+                            React.createElement(Brain, { size: 16 })),
+                        !isUncategorized && (React.createElement(React.Fragment, null,
+                            React.createElement("button", { onClick: () => { setRenamingCategory(key); setRenameCategoryDraft(key); }, style: { color: COLORS.ink }, className: "p-1 shrink-0" },
+                                React.createElement(Pencil, { size: 16 })),
+                            React.createElement("button", { onClick: () => setConfirmDeleteCategory(key), style: { color: COLORS.red }, className: "p-1 shrink-0" },
+                                React.createElement(Trash2, { size: 16 }))))))));
+                }),
+                categoryKeys.length === 0 && (React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs text-center py-4" }, "No categories match.")))));
+        // =====================================================================
+        // SECTION: EDIT ZONE — DECKS  (search: SECTION: EDIT ZONE DECKS)
+        // Second level — decks inside one category.
+        // =====================================================================
+    }
+    else if (view === 'editZone' && editZoneLevel === 'decks') {
+        const isUncategorized = editZoneCategory === 'Uncategorized';
+        const catDecks = decks.filter((d) => isUncategorized ? !d.category || !d.category.trim() : d.category === editZoneCategory);
+        const q = editZoneQuery.trim().toLowerCase();
+        const filteredDecks = catDecks.filter((d) => !q || d.name.toLowerCase().includes(q));
+        content = (React.createElement("div", { className: "flex flex-col gap-3" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => { setEditZoneLevel('categories'); setEditZoneQuery(''); }, title: editZoneCategory }),
+            editZoneNotice && (React.createElement("div", { className: "rounded-lg border-2 px-3 py-2", style: { borderColor: COLORS.mustard, backgroundColor: COLORS.mustardBg } },
+                React.createElement("span", { style: { ...monoStyle, color: COLORS.mustardText }, className: "text-xs" }, editZoneNotice))),
+            React.createElement("div", { className: "relative" },
+                React.createElement(Search, { size: 14, style: { color: COLORS.inkFaint }, className: "absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" }),
+                React.createElement("input", { type: "text", value: editZoneQuery, onChange: (e) => setEditZoneQuery(e.target.value), placeholder: "Search decks\u2026", style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-lg border-2 pl-8 pr-3 py-2 text-sm focus:outline-none focus:ring-2" })),
+            React.createElement("div", { className: "flex flex-col gap-2" },
+                filteredDecks.map((d) => {
+                    // [Separate card sets — 2026-12-07] count = all of this deck's cards (used by the
+                    // delete warning); mcqCount / writingCount are the two sets shown separately.
+                    const deckCardList = cards.filter((c) => c.deckId === d.id);
+                    const count = deckCardList.length;
+                    const mcqCount = deckCardList.filter((c) => cardMode(c) === 'mcq').length;
+                    const writingCount = count - mcqCount;
+                    return (React.createElement("div", { key: d.id, className: "rounded-lg border p-3", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } }, renamingDeckId === d.id ? (React.createElement("div", { className: "flex flex-col gap-2" },
+                        React.createElement("input", { type: "text", value: renameDeckDraft, onChange: (e) => setRenameDeckDraft(e.target.value), style: { ...fontStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-lg border-2 px-3 py-2 text-sm focus:outline-none focus:ring-2" }),
+                        React.createElement("div", { className: "flex gap-2" },
+                            React.createElement("button", { onClick: () => { renameDeck(d.id, renameDeckDraft); setRenamingDeckId(null); }, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2" }, "Save"),
+                            React.createElement("button", { onClick: () => setRenamingDeckId(null), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : confirmDeleteDeckId === d.id ? (React.createElement("div", { className: "flex flex-col gap-2" },
+                        React.createElement("p", { style: { ...fontStyle, color: COLORS.ink }, className: "text-xs" },
+                            "Delete \"",
+                            d.name,
+                            "\" and its ",
+                            count,
+                            " card",
+                            count !== 1 ? 's' : '',
+                            "? This can't be undone."),
+                        React.createElement("div", { className: "flex gap-2" },
+                            React.createElement("button", { onClick: () => { deleteDeck(d.id); setConfirmDeleteDeckId(null); }, style: { backgroundColor: COLORS.red, ...fontStyle }, className: "flex-1 rounded-lg text-white text-xs font-bold py-2" }, "Yes, Delete"),
+                            React.createElement("button", { onClick: () => setConfirmDeleteDeckId(null), style: { borderColor: COLORS.ink, color: COLORS.ink, ...fontStyle }, className: "flex-1 rounded-lg border-2 text-xs font-bold py-2" }, "Cancel")))) : (React.createElement("div", { className: "flex items-center justify-between gap-2" },
+                        React.createElement("button", { onClick: () => { setEditZoneDeckId(d.id); setEditZoneQuery(''); setEditZoneLevel('cards'); }, className: "flex-1 text-left" },
+                            React.createElement("span", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold" }, d.name),
+                            React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs block" },
+                                `${mcqCount} MCQ card${mcqCount !== 1 ? 's' : ''}`,
+                                writingCount > 0 ? ` \u00B7 ${writingCount} Writing card${writingCount !== 1 ? 's' : ''}` : '')),
+                        React.createElement("button", { onClick: () => {
+                                setThinkTimeDeckId(d.id);
+                                setThinkTimeCategoryKey(null);
+                                setThinkTimeStrongDraft(String(d.strongOffsetSec || 0));
+                                setThinkTimeGoodDraft(String(d.goodOffsetSec || 0));
+                                setEditZoneLevel('thinkTime');
+                            }, style: { color: COLORS.mustard }, className: "p-1 shrink-0" },
+                            React.createElement(Brain, { size: 16 })),
+                        React.createElement("button", { onClick: () => { setEditZoneDeckId(d.id); setEditZoneNoteQuery(''); setEditZoneLevel('notes'); }, style: { color: COLORS.green }, className: "p-1 shrink-0" },
+                            React.createElement(BookOpen, { size: 16 })),
+                        React.createElement("button", { onClick: () => { setRenamingDeckId(d.id); setRenameDeckDraft(d.name); }, style: { color: COLORS.ink }, className: "p-1 shrink-0" },
+                            React.createElement(Pencil, { size: 16 })),
+                        React.createElement("button", { onClick: () => setConfirmDeleteDeckId(d.id), style: { color: COLORS.red }, className: "p-1 shrink-0" },
+                            React.createElement(Trash2, { size: 16 }))))));
+                }),
+                filteredDecks.length === 0 && (React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs text-center py-4" }, "No decks match.")))));
+        // =====================================================================
+        // SECTION: EDIT ZONE — THINK TIME  (search: SECTION: EDIT ZONE THINK TIME)
+        // The brain icon in the decks list. Sets extra seconds added to a deck's
+        // Strong/Good cutoffs — useful for math or any deck that fairly needs more
+        // thinking time than the plain default. Saving resets that deck's cards
+        // (level + difficulty) since old timings aren't comparable under new cutoffs.
+        // =====================================================================
+    }
+    else if (view === 'editZone' && editZoneLevel === 'thinkTime') {
+        const isCategoryMode = !!thinkTimeCategoryKey;
+        const ttDeck = isCategoryMode ? null : decks.find((d) => d.id === thinkTimeDeckId);
+        const strongNum = Math.max(0, Math.min(1200, parseInt(thinkTimeStrongDraft, 10) || 0));
+        const goodNum = Math.max(0, Math.min(1200, parseInt(thinkTimeGoodDraft, 10) || 0));
+        const screenTitle = isCategoryMode ? `${thinkTimeCategoryKey} · Think Time` : ttDeck ? `${ttDeck.name} · Think Time` : 'Think Time';
+        const scopeNote = isCategoryMode ? 'every deck in this category' : 'this deck only';
+        // [Separate card sets — 2026-12-07] Think time only resets MCQ cards (Writing has no timing).
+        const resetNote = isCategoryMode ? "resets MCQ card progress for every deck in this category" : "resets this deck's MCQ card progress";
+        content = (React.createElement("div", { className: "flex flex-col gap-3" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => setEditZoneLevel(isCategoryMode ? 'categories' : 'decks'), title: screenTitle }),
+            React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs -mt-1" },
+                "Extra seconds added on top of the default Strong/Good cutoffs for ",
+                scopeNote,
+                " \u2014 good for math or anything that fairly takes longer to work out. Max 1200s each."),
+            React.createElement("div", { className: "rounded-xl border-2 p-4 flex flex-col gap-4", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
+                React.createElement("div", null,
+                    React.createElement("label", { style: { ...fontStyle, color: COLORS.green }, className: "text-sm font-bold block mb-2" },
+                        "Strong: Default + ",
+                        React.createElement("input", { type: "number", min: 0, max: 1200, value: thinkTimeStrongDraft, onChange: (e) => setThinkTimeStrongDraft(e.target.value), style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.paper, color: COLORS.ink }, className: "w-20 mx-1 rounded-lg border-2 px-2 py-1 text-center focus:outline-none focus:ring-2" }),
+                        " seconds")),
+                React.createElement("div", null,
+                    React.createElement("label", { style: { ...fontStyle, color: COLORS.mustard }, className: "text-sm font-bold block mb-2" },
+                        "Good: Default + ",
+                        React.createElement("input", { type: "number", min: 0, max: 1200, value: thinkTimeGoodDraft, onChange: (e) => setThinkTimeGoodDraft(e.target.value), style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.paper, color: COLORS.ink }, className: "w-20 mx-1 rounded-lg border-2 px-2 py-1 text-center focus:outline-none focus:ring-2" }),
+                        " seconds")),
+                React.createElement("button", { onClick: () => {
+                        if (isCategoryMode) {
+                            updateCategoryThinkTime(thinkTimeCategoryKey, strongNum, goodNum);
+                            setEditZoneLevel('categories');
+                        }
+                        else {
+                            updateDeckThinkTime(thinkTimeDeckId, strongNum, goodNum);
+                            setEditZoneLevel('decks');
+                        }
+                    }, style: { backgroundColor: COLORS.accent, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide" },
+                    "Save (",
+                    resetNote,
+                    ")"))));
+        // =====================================================================
+        // SECTION: EDIT ZONE — NOTES LIST  (search: SECTION: EDIT ZONE NOTES LIST)
+        // The BookOpen icon in the decks list. Search + pencil (title/body edit,
+        // opens SECTION: EDIT ZONE NOTE EDIT below) + trash (delete, no auto-backup,
+        // same rule as every other deletion in Edit Zone).
+        // =====================================================================
     }
     else if (view === 'editZone' && editZoneLevel === 'notes') {
         const zoneDeckForNotes = decks.find((d) => d.id === editZoneDeckId);
