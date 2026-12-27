@@ -4,7 +4,7 @@ import { dayStr, progress, blend, DayStart, getDayStart, applyDayStart } from '.
 import NoteEditor, { ImmersiveView } from './NoteEditor.js';
 import { marked } from 'marked';
 // [2026-12-28] Stats dashboard and bulk delete.
-import { Stats, logReview } from './stats.js';
+import { Stats, logReview, logEvent } from './stats.js';
 import { DeleteSets } from './manage.js';
 // [Long Answer + AI] Gemini code lives in gemini.js.
 import { LongAI, KeySettings, AiNote, NoteAI, noteHtml, parseLong, syncKey, forgetKey, KEY_FILE } from './gemini.js';
@@ -612,8 +612,9 @@ function phaseBadgeLabel(c) {
 }
 // -> { phase?, sr, move: 'toWriting' | 'learned' | null }. Copy phase/sr only.
 // [2026-12-27] Stamp the day, for "12/45 Reviewed". A miss is not "reviewed" yet.
-function scheduleCard(card, outcome) {
-    return { ...scheduleCardBase(card, outcome), log: logReview(card, outcome === 'incorrect'), [outcome === 'incorrect' ? 'missedDay' : 'reviewedDay']: todayStr() };
+function scheduleCard(card, outcome, seconds) {
+    const next = scheduleCardBase(card, outcome);
+    return { ...next, events: logEvent(card, outcome, next.sr.level, seconds), log: logReview(card, outcome === 'incorrect'), [outcome === 'incorrect' ? 'missedDay' : 'reviewedDay']: todayStr() };
 }
 function scheduleCardBase(card, outcome) {
     const ph = cardPhase(card);
@@ -2424,7 +2425,7 @@ export default function FlashcardDrillApp() {
                         const next = { ...c };
                         // A missed card was already scheduled at the miss.
                         if (graduates && !wasEverMissed) {
-                            const { move, ...patch } = scheduleCard(c, outcome);
+                            const { move, ...patch } = scheduleCard(c, outcome, elapsedSeconds);
                             Object.assign(next, patch);
                             phaseMove = move;
                         }
@@ -2488,7 +2489,7 @@ export default function FlashcardDrillApp() {
                     const updated = cardsRef.current.map((c) => {
                         if (c.id !== id)
                             return c;
-                        const { move, ...patch } = scheduleCard(c, 'incorrect');
+                        const { move, ...patch } = scheduleCard(c, 'incorrect', elapsedSeconds);
                         return { ...c, ...patch, difficulty: 'incorrect', updatedAt: Date.now() };
                     });
                     persistCards(updated);
@@ -2528,7 +2529,7 @@ export default function FlashcardDrillApp() {
                 persistCards(cardsRef.current.map((c) => {
                     if (c.id !== id)
                         return c;
-                    const { move, ...patch } = scheduleCard(c, outcome);
+                    const { move, ...patch } = scheduleCard(c, outcome, questionShownAtRef.current ? (Date.now() - questionShownAtRef.current) / 1000 : null);
                     phaseMove = move;
                     return { ...c, ...patch, difficulty: outcome, reviewedDay: todayStr(), updatedAt: Date.now() }; // [2026-12-27] writing card is finished
                 }));
@@ -3515,7 +3516,7 @@ export default function FlashcardDrillApp() {
         const list = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode);
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('deck'), title: `${selectedDeck.name} \u00B7 ${writeMode ? 'Writing' : 'MCQ'} stats` }),
-            React.createElement(Stats, { key: `${selectedDeck.id}-${activeCardMode}`, cards: list, colors: COLORS, MathText, onPractice: (weak) => beginSession(weak.map((c) => c.id), 'deck', `${selectedDeck.name} \u00B7 Weak spots`, false, 'difficult') })));
+            React.createElement(Stats, { key: `${selectedDeck.id}-${activeCardMode}`, cards: list, name: `${selectedDeck.name} ${writeMode ? 'Writing' : 'MCQ'}`, colors: COLORS, MathText, onPractice: (weak) => beginSession(weak.map((c) => c.id), 'deck', `${selectedDeck.name} \u00B7 Weak spots`, false, 'difficult') })));
     }
     else if (view === 'learned' && selectedDeck) {
         const list = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode && cardPhase(c) === 'learned');

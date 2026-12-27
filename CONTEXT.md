@@ -31,6 +31,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 
 ## Stats and bulk delete (2026-12-28)
 - `public/stats.js`: `logReview` writes `card.log={day:[reviews,misses]}` (90 days, Review Due only, syncs with the card); `Stats` is the per-deck, per-mode dashboard.
+- `card.events=[time,result,seconds,levelBefore,levelAfter,aiScore]` (last 60 per card) feeds the Break it down table and CSV export.
 - `public/manage.js`: Settings `DeleteSets` removes a deck's Notes, Writing or Long cards. No auto-backup, no tombstones (an older Drive copy can restore them).
 
 ## Gemini (`public/gemini.js`)
