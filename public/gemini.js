@@ -1,3 +1,4 @@
+import { dayStr } from './day.js';
 import React, { useEffect, useState } from 'react';
 import { marked } from 'marked';
 const h = React.createElement;
@@ -16,7 +17,7 @@ export async function syncKey(drive) {
 }
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
 const DAYS = [1, 2, 4, 7, 15, 30, 60];
-const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return d.toISOString().slice(0, 10); };
+const today = dayStr; // [2026-12-27]
 const readKey = () => { try { return localStorage.getItem(KEY_NAME) || ''; } catch (e) { return ''; } };
 
 async function call(path, body) {
@@ -72,7 +73,7 @@ function schedule(card, pct) {
     const old = (card.sr && card.sr.level) || 1;
     if (old >= DAYS.length && step > 0) return { name, difficulty: name.toLowerCase(), phase: 'learned', sr: { level: DAYS.length, due: '9999-12-31' } };
     const level = Math.min(DAYS.length, Math.max(1, old + step));
-    return { name, difficulty: name.toLowerCase(), sr: { level, due: today(DAYS[level - 1]) } };
+    return { name, difficulty: name.toLowerCase(), sr: { level, due: today(DAYS[level - 1]) }, reviewedDay: today() };
 }
 
 const ui = (C) => ({

@@ -5,19 +5,22 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 ## Files
 - `public/index.html`: Tailwind/KaTeX CDN, import map (esm.sh), `window.storage` → localStorage shim (never remove: storage errors are swallowed).
 - `public/FlashcardDrill.compiled.js`: the app, one component, `view` string picks the screen. `grep "SECTION:\|FUNCTION:"` for outline.
+- `public/day.js`: study day (device local time, chosen start hour, default 4), `progress()` (today's done/total), `blend()`, `DayStart` setting.
 - `public/NoteEditor.js`: note editor; also exports `ImmersiveView` (full-screen read-only overlay) and holds the colour `PALETTE` (Google Docs grid).
 - `worker/index.js`: `/api/auth/{login,callback,token,logout}`; refresh token in KV `FLASHDRILL_SESSIONS` (HttpOnly session cookie). Secret `GOOGLE_CLIENT_SECRET` in dashboard; `GOOGLE_CLIENT_ID` in `wrangler.toml`.
 
 ## Data
 - Deck: `{id,name,category,createdAt,strongOffsetSec?,goodOffsetSec?,practiceOrder?}`; order `new|old|difficult|random` (default).
-- Card: `{id,deckId,mode?,phase?,question,correctAnswer,distractors[3],hint?,solution?,createdAt,updatedAt?,sr:{level,due},difficulty}`; difficulty `strong|good|weak|incorrect`.
+- Card: `{id,deckId,mode?,phase?,question,correctAnswer,distractors[3],hint?,solution?,createdAt,updatedAt?,sr:{level,due},difficulty,reviewedDay?,missedDay?}`; difficulty `strong|good|weak|incorrect`.
 - Note: `{id,deckId,title,body,contentType:'rich'|'markdown'|'html',bgColor?,createdAt,modifiedAt,updatedAt?}`. Old `sr` unused.
-- Settings: `{cycleSize}`.
-- Keys: `flashdrill:v2:{decks,cards,notes,settings,fontSize,darkMode,sidebarHidden,backupMeta,driveTokenCache}`.
+- Settings: `{cycleSize}`; Drive `settings.json` adds `dayStart:{h,at}` (newest `at` wins; read Drive before writing).
+- Keys: `flashdrill:v2:{decks,cards,notes,settings,fontSize,darkMode,sidebarHidden,backupMeta,driveTokenCache}`; day start in `flashdrill_day_start`.
 
 ## Cards
 - MCQ and Writing are separate sets that never mix. Read with `cardMode(card)` (absent = `mcq`) and `cardPhase(card)` (old Writing card without phase = `writing`). `writeMode` picks the set; filter every deck list by mode.
 - Home due/Review All = MCQ only; Writing is reviewed inside a deck.
+- Ring ("x/y Reviewed", MCQ only) and progress bars show today only, mustard to green.
+- Wrong MCQ picks stay marked; keys 1-4 answer.
 - Phases: Writing `mcq→writing→learned`; MCQ `→learned` (`due=LEARNED_DUE`).
 - Levels: `LEVEL_DAYS=[1,2,4,7,15,30,60]`; over 7 clamps. incorrect −1 (not at top), weak same, good +1, strong +2 if new level <60d else +1. Non-miss at top leaves phase. Writing `mcq` phase tops at L5.
 - Only Review Due saves progress; a miss applies once per session. Race, Practice All, by Difficulty, Flip, Sheet, Learned are read-only.
@@ -49,8 +52,10 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 
 ## UI and traps
 - Theme: Peacock (teal), Atkinson Hyperlegible, bold outline (CSS in `index.html`). Sidebar uses `navBg`/`navInk`; text on accent uses `onAccent`. A white note page is shown in the card colour.
+- Users are night owls: soft dark palette, dark text on coloured buttons; follows device theme until chosen.
 - Desktop `lg:` sidebar (can be hidden; floating button brings it back), mobile header. Wide views: `noteRead,deck,deckChoice,notes,editZone,sheet,settings,backup`.
-- Keep difficulty `tiers` arrays in sync (Good uses `COLORS.incorrect`); keep Cards (blue)/Notes (violet) accents consistent; keep WCAG AA.
+- Keep difficulty `tiers` arrays in sync (Good uses `COLORS.incorrect`); keep Cards (blue)/Notes (violet) accents consistent.
+- Keep WCAG AA contrast.
 - Flex shrinking needs `min-w-0`. No `overflow` on app outer panel (breaks sticky).
 - Note tables: `.note-table-wrap` scrolls, table is `min-width:max-content`; no word-break on cells.
 - Replacing a `view` branch: stop at the next `else if`.
