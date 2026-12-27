@@ -19,7 +19,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 ## Cards
 - MCQ and Writing are separate sets that never mix. Read with `cardMode(card)` (absent = `mcq`) and `cardPhase(card)` (old Writing card without phase = `writing`). `writeMode` picks the set; filter every deck list by mode.
 - Home due/Review All = MCQ only; Writing is reviewed inside a deck.
-- Ring ("x/y Reviewed", MCQ only) and progress bars show today only, mustard to green.
+- Ring ("x/y Reviewed"), heading total and bars show today only (MCQ + Writing + Long); done = no longer due. "Review All Due" stays MCQ only.
 - Wrong MCQ picks stay marked; keys 1-4 answer.
 - Phases: Writing `mcq→writing→learned`; MCQ `→learned` (`due=LEARNED_DUE`).
 - Levels: `LEVEL_DAYS=[1,2,4,7,15,30,60]`; over 7 clamps. incorrect −1 (not at top), weak same, good +1, strong +2 if new level <60d else +1. Non-miss at top leaves phase. Writing `mcq` phase tops at L5.

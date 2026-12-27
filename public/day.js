@@ -23,7 +23,7 @@ export function dayStr(add = 0) {
 export function progress(list) {
   const t = dayStr();
   const set = list.filter((c) => c.sr && (c.sr.due <= t || c.reviewedDay === t || c.missedDay === t));
-  const done = set.filter((c) => c.reviewedDay === t && c.sr.due > t).length;
+  const done = set.filter((c) => c.sr.due > t).length // [2026-12-28] a missed card left unfinished counts too: it is not due again today;
   return { done, total: set.length, part: set.length ? done / set.length : 1 };
 }
 // One solid colour that moves from `a` to `b` as part goes 0 -> 1.

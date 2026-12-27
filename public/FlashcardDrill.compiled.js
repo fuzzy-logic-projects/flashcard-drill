@@ -2979,12 +2979,12 @@ export default function FlashcardDrillApp() {
         });
         const homeNoticeColor = driveNotice?.tone === 'error' ? COLORS.red : driveNotice?.tone === 'success' ? COLORS.green : COLORS.mustardText;
         const homeNoticeBg = driveNotice?.tone === 'error' ? COLORS.redBg : driveNotice?.tone === 'success' ? COLORS.greenBg : COLORS.mustardBg;
-        const totalNotesDue = notes.filter((n) => n.sr && n.sr.due <= today).length;
         // [Separate card sets — 2026-12-07] The ring + hero count MCQ cards only (see totalDue).
         const totalCardsAll = cards.filter((c) => cardMode(c) === 'mcq').length;
         const RING_R = 52;
         const RING_C = 2 * Math.PI * RING_R;
-        const today_ = progress(cards.filter((c) => cardMode(c) === 'mcq')); // [2026-12-27] ring = today only
+        const today_ = progress(cards); // [2026-12-28] today's MCQ + Writing + Long
+        const totalLongDue = cards.filter((c) => cardMode(c) === 'long' && c.sr && c.sr.due <= today).length;
         const ringOffset = RING_C * (1 - today_.part);
         const ringColor = blend(COLORS.mustard, COLORS.green, today_.part);
         const hour = new Date().getHours();
@@ -2997,30 +2997,27 @@ export default function FlashcardDrillApp() {
             React.createElement("svg", { viewBox: "0 0 120 120", className: "w-full h-full" },
                 React.createElement("circle", { cx: 60, cy: 60, r: RING_R, fill: "none", stroke: COLORS.rule, strokeWidth: 10 }),
                 React.createElement("circle", { cx: 60, cy: 60, r: RING_R, fill: "none", stroke: ringColor, strokeWidth: 10, strokeLinecap: "round", className: "ring-progress", style: { strokeDasharray: RING_C, '--ring-from': RING_C, '--ring-to': ringOffset } })),
-            React.createElement("div", { className: "absolute inset-0 flex flex-col items-center justify-center" }, totalDue > 0 ? (React.createElement(React.Fragment, null,
+            React.createElement("div", { className: "absolute inset-0 flex flex-col items-center justify-center" }, today_.total > 0 ? (React.createElement(React.Fragment, null,
                 React.createElement("span", { style: { ...fontStyle, color: COLORS.ink }, className: "text-2xl lg:text-3xl font-bold leading-none" }, `${today_.done}/${today_.total}`),
                 React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs tracking-widest uppercase mt-1" }, "Reviewed"))) : (React.createElement(React.Fragment, null,
                 React.createElement(Check, { size: 26, style: { color: COLORS.green } }),
-                React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs tracking-widest uppercase mt-1" }, "caught up"))))));
+                React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs tracking-widest uppercase mt-1" }, "nothing due"))))));
         const statChipsEl = (React.createElement("div", { className: "flex flex-wrap gap-2" },
             React.createElement("div", { className: "flex items-center gap-1.5 rounded-full px-3 py-1.5 shrink-0 whitespace-nowrap", style: { backgroundColor: COLORS.neutralBg } },
                 React.createElement(Layers, { size: 12, style: { color: COLORS.ink } }),
                 React.createElement("span", { style: { ...monoStyle, color: COLORS.ink }, className: "text-xs font-bold" }, decks.length),
                 React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" }, decks.length === 1 ? 'deck' : 'decks')),
-            totalNotesDue > 0 && (React.createElement("div", { className: "flex items-center gap-1.5 rounded-full px-3 py-1.5 shrink-0 whitespace-nowrap", style: { backgroundColor: COLORS.notesAccentBg } },
-                React.createElement(BookOpen, { size: 12, style: { color: COLORS.notesAccent } }),
-                React.createElement("span", { style: { ...monoStyle, color: COLORS.notesAccent }, className: "text-xs font-bold" }, totalNotesDue),
-                React.createElement("span", { style: { ...monoStyle, color: COLORS.notesAccent }, className: "text-xs" }, "notes due"))),
             totalWritingDue > 0 && (React.createElement("div", { className: "flex items-center gap-1.5 rounded-full px-3 py-1.5 shrink-0 whitespace-nowrap", style: { backgroundColor: COLORS.cardsAccentBg } },
                 React.createElement(Pencil, { size: 12, style: { color: COLORS.cardsAccent } }),
                 React.createElement("span", { style: { ...monoStyle, color: COLORS.cardsAccent }, className: "text-xs font-bold" }, totalWritingDue),
-                React.createElement("span", { style: { ...monoStyle, color: COLORS.cardsAccent }, className: "text-xs" }, "writing due")))));
+                React.createElement("span", { style: { ...monoStyle, color: COLORS.cardsAccent }, className: "text-xs" }, "writing due"))),
+            totalLongDue > 0 && React.createElement("div", { className: "rounded-full px-3 py-1.5 text-xs font-bold whitespace-nowrap", style: { backgroundColor: COLORS.cardsAccentBg, color: COLORS.cardsAccent } }, `${totalLongDue} long due`)));
         const heroEl = (React.createElement("div", { className: "flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-8" },
             React.createElement("div", { className: "flex items-center gap-4 lg:gap-6" },
                 ringEl,
                 React.createElement("div", { className: "flex flex-col gap-2 min-w-0" },
                     React.createElement("div", null,
-                        React.createElement("h1", { style: { ...fontStyle, color: COLORS.ink }, className: "text-xl lg:text-3xl font-bold" }, greeting),),
+                        React.createElement("h1", { style: { ...fontStyle, color: COLORS.ink }, className: "text-lg lg:text-3xl font-bold whitespace-nowrap" }, `${greeting}: ${today_.total}`),),
                     statChipsEl)),
             React.createElement("button", { onClick: () => {
                     // [Separate card sets — 2026-12-07] MCQ cards only; Writing cards are reviewed inside a deck.
@@ -3062,10 +3059,12 @@ export default function FlashcardDrillApp() {
                 const deckCards = cards.filter((c) => c.deckId === deck.id && cardMode(c) === 'mcq');
                 const deckCardsWriting = cards.filter((c) => c.deckId === deck.id && cardMode(c) === 'writing');
                 const deckNotes = notes.filter((n) => n.deckId === deck.id);
+                const deckLongCards = cards.filter((c) => c.deckId === deck.id && cardMode(c) === 'long'); // [2026-12-28]
+                const longDueCount = deckLongCards.filter((c) => c.sr && c.sr.due <= today).length;
                 const dueCount = deckCards.filter((c) => c.sr && c.sr.due <= today).length;
                 const writingDueCount = deckCardsWriting.filter((c) => c.sr && c.sr.due <= today).length;
-                const deckCardsAny = deckCards.length + deckCardsWriting.length;
-                const deckDueAny = dueCount + writingDueCount;
+                const deckCardsAny = deckCards.length + deckCardsWriting.length + deckLongCards.length;
+                const deckDueAny = dueCount + writingDueCount + longDueCount;
                 const empty = deckCardsAny === 0;
                 const pillLabel = empty ? 'empty' : deckDueAny > 0 ? `${deckDueAny} due` : 'up to date';
                 const pillColor = empty ? COLORS.inkFaint : deckDueAny > 0 ? COLORS.mustard : COLORS.green;
@@ -3084,6 +3083,7 @@ export default function FlashcardDrillApp() {
                         // [2026-12-27] plain words; empty types are hidden
                         deckCards.length > 0 && React.createElement("span", { style: { color: cardsDueColor } }, dueCount > 0 ? `MCQ: ${dueCount} due` : 'MCQ: up to date'),
                         deckCardsWriting.length > 0 && React.createElement("span", { style: { color: writingDueColor } }, writingDueCount > 0 ? `Writing: ${writingDueCount} due` : 'Writing: up to date'),
+                        deckLongCards.length > 0 && React.createElement("span", { style: { color: longDueCount > 0 ? COLORS.mustard : COLORS.green } }, longDueCount > 0 ? `Long: ${longDueCount} due` : 'Long: up to date'),
                         deckNotes.length > 0 && React.createElement("span", { style: { color: COLORS.notesAccent } }, `Notes: ${deckNotes.length}`)),
                     !empty && (React.createElement("div", { className: "h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } }, React.createElement("div", { className: "h-full rounded-full transition-all duration-500", style: { width: `${progress(cards.filter((c) => c.deckId === deck.id)).part * 100}%`, backgroundColor: blend(COLORS.mustard, COLORS.green, progress(cards.filter((c) => c.deckId === deck.id)).part) } })))));
             })))))));
@@ -3250,10 +3250,8 @@ export default function FlashcardDrillApp() {
         const deckLong = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === 'long');
         const dueMcqCount = deckMcqAll.filter((c) => c.sr && c.sr.due <= today).length;
         const dueWritingCount = deckWritingAll.filter((c) => c.sr && c.sr.due <= today).length;
-        const dueNoteCount = deckNotesAll.filter((n) => n.sr && n.sr.due <= today).length;
         const mcqReadyPct = deckMcqAll.length ? Math.round(((deckMcqAll.length - dueMcqCount) / deckMcqAll.length) * 100) : 0;
         const writingReadyPct = deckWritingAll.length ? Math.round(((deckWritingAll.length - dueWritingCount) / deckWritingAll.length) * 100) : 0;
-        const noteReadyPct = deckNotesAll.length ? Math.round(((deckNotesAll.length - dueNoteCount) / deckNotesAll.length) * 100) : 0;
         // choiceTile: shared Cards/Notes tile — reuses the same due-pill + thin
         // progress-bar language as Home's per-deck tiles (SECTION: HOME SCREEN)
         // instead of a bare icon+label, so "at a glance" status reads the same
