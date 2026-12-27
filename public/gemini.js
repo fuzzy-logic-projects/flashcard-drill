@@ -1,5 +1,6 @@
 import { dayStr } from './day.js';
-import { Stats, logReview, logEvent } from './stats.js';
+import { Stats, logReview } from './stats.js';
+import { addReview, reviewRow } from './history.js';
 import React, { useEffect, useState } from 'react';
 import { marked } from 'marked';
 const h = React.createElement;
@@ -72,9 +73,9 @@ async function mark(card, answer) {
 function schedule(card, pct) {
     const [name, step] = pct >= 95 ? ['Strong', 2] : pct >= 75 ? ['Good', 1] : pct >= 50 ? ['Weak', 0] : pct > 10 ? ['Poor', -1] : ['Incorrect', -1];
     const old = (card.sr && card.sr.level) || 1;
-    if (old >= DAYS.length && step > 0) return { name, difficulty: name.toLowerCase(), log: logReview(card, false), events: logEvent(card, name.toLowerCase(), DAYS.length, null, pct), reviewedDay: today(), phase: 'learned', sr: { level: DAYS.length, due: '9999-12-31' } };
+    if (old >= DAYS.length && step > 0) return { name, difficulty: name.toLowerCase(), log: logReview(card, false), reviewedDay: today(), phase: 'learned', sr: { level: DAYS.length, due: '9999-12-31' } };
     const level = Math.min(DAYS.length, Math.max(1, old + step));
-    return { name, difficulty: name.toLowerCase(), sr: { level, due: today(DAYS[level - 1]) }, reviewedDay: today(), log: logReview(card, step < 0), events: logEvent(card, name.toLowerCase(), level, null, pct) };
+    return { name, difficulty: name.toLowerCase(), sr: { level, due: today(DAYS[level - 1]) }, reviewedDay: today(), log: logReview(card, step < 0) };
 }
 
 const ui = (C) => ({
@@ -86,7 +87,7 @@ const ui = (C) => ({
 // Long answers: answer every cycle first, mark everything at the end. Sheet, Flip and Difficulty are built in.
 const TIERS = [['strong', 'Strong', 'green'], ['good', 'Good', 'incorrect'], ['weak', 'Weak', 'mustard'], ['poor', 'Poor', 'cardsAccent'], ['incorrect', 'Incorrect', 'red']];
 const shuffle = (list) => [...list].sort(() => Math.random() - 0.5);
-export function LongAI({ deck, cards, cycleSize, colors: C, BackHeader, MathText, onBack, onImport, onGrade }) {
+export function LongAI({ deck, cards, cycleSize, colors: C, BackHeader, MathText, onBack, onImport, onGrade, history, reviewer }) {
     const u = ui(C);
     const [page, setPage] = useState({ name: 'home' });
     const [run, setRun] = useState(null); // { ids, i, save, answers, results }
@@ -116,6 +117,7 @@ export function LongAI({ deck, cards, cycleSize, colors: C, BackHeader, MathText
                 const { name, ...patch } = schedule(card, pct);
                 results[card.id] = { pct, name, level: patch.sr.level };
                 patches[card.id] = patch;
+                if (state.save) addReview(reviewRow(card, deck.name, name.toLowerCase(), patch.sr.level, { score: pct, hint: state.hints && state.hints[card.id], pos: state.ids.indexOf(card.id) + 1, words: answer ? answer.split(/\s+/).length : 0, u: reviewer }));
             } catch (e) { error = e.message; break; }
         }
         if (state.save && Object.keys(patches).length) onGrade(patches); // one save for all cards
@@ -131,7 +133,7 @@ export function LongAI({ deck, cards, cycleSize, colors: C, BackHeader, MathText
             const next = () => { const state = { ...run, i: run.i + 1 }; setRun(state); setHint(false); if (state.i >= total) markAll(state); };
             return screen(`Cycle ${Math.floor(run.i / size) + 1} of ${Math.ceil(total / size)} · ${run.i + 1}/${total}`, leave,
                 block('Question', card.question),
-                card.hint && (hint ? block('Hint', card.hint) : u.btn('Show hint', () => setHint(true), false, true)),
+                card.hint && (hint ? block('Hint', card.hint) : u.btn('Show hint', () => { setHint(true); setRun({ ...run, hints: { ...run.hints, [card.id]: true } }); }, false, true)),
                 h('textarea', { key: card.id, value: answer, onChange: (e) => setRun({ ...run, answers: { ...run.answers, [card.id]: e.target.value } }), rows: 8, placeholder: 'Write your answer', className: 'w-full rounded-xl border-2 p-3 text-sm', style: u.box }),
                 u.btn(run.i + 1 === total ? 'Finish and mark' : answer.trim() ? 'Next' : 'Skip (0%)', next));
         }
@@ -148,7 +150,7 @@ export function LongAI({ deck, cards, cycleSize, colors: C, BackHeader, MathText
     }
 
     const back = () => setPage(page.from || { name: 'home' });
-    if (page.name === 'stats') return screen(`${deck.name} · Long stats`, back, h(Stats, { cards, name: `${deck.name} Long`, colors: C, MathText, onPractice: (weak) => start(weak, false) }));
+    if (page.name === 'stats') return screen(`${deck.name} · Long stats`, back, h(Stats, { cards, name: `${deck.name} Long`, deckId: deck.id, mode: 'long', history, colors: C, MathText, onPractice: (weak) => start(weak, false) }));
     if (page.name === 'sheet') return screen('Sheet', back, page.list.map((c, i) => h('div', { key: c.id, className: 'flex flex-col gap-2 border-t-2 pt-3', style: { borderColor: C.rule } },
         block(`Question ${i + 1}`, c.question), block('Answer', c.correctAnswer), c.hint && block('Hint', c.hint), block('Explanation', c.solution))));
     if (page.name === 'flip') {

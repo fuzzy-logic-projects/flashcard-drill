@@ -4,7 +4,8 @@ import { dayStr, progress, blend, DayStart, getDayStart, applyDayStart } from '.
 import NoteEditor, { ImmersiveView } from './NoteEditor.js';
 import { marked } from 'marked';
 // [2026-12-28] Stats dashboard and bulk delete.
-import { Stats, logReview, logEvent } from './stats.js';
+import { Stats, logReview } from './stats.js';
+import { addReview, reviewRow, syncHistory, loadHistory, pendingCount } from './history.js';
 import { DeleteSets } from './manage.js';
 // [Long Answer + AI] Gemini code lives in gemini.js.
 import { LongAI, KeySettings, AiNote, NoteAI, noteHtml, parseLong, syncKey, forgetKey, KEY_FILE } from './gemini.js';
@@ -612,9 +613,10 @@ function phaseBadgeLabel(c) {
 }
 // -> { phase?, sr, move: 'toWriting' | 'learned' | null }. Copy phase/sr only.
 // [2026-12-27] Stamp the day, for "12/45 Reviewed". A miss is not "reviewed" yet.
-function scheduleCard(card, outcome, seconds) {
+function scheduleCard(card, outcome, deckName, info) {
     const next = scheduleCardBase(card, outcome);
-    return { ...next, events: logEvent(card, outcome, next.sr.level, seconds), log: logReview(card, outcome === 'incorrect'), [outcome === 'incorrect' ? 'missedDay' : 'reviewedDay']: todayStr() };
+    addReview(reviewRow(card, deckName, outcome, next.sr.level, info));
+    return { ...next, log: logReview(card, outcome === 'incorrect'), [outcome === 'incorrect' ? 'missedDay' : 'reviewedDay']: todayStr() };
 }
 function scheduleCardBase(card, outcome) {
     const ph = cardPhase(card);
@@ -834,6 +836,8 @@ export default function FlashcardDrillApp() {
     const silentSignInAttemptedRef = useRef(false);
     const skipNextHistoryPushRef = useRef(false); // true while applying a popstate — avoids re-pushing the entry we just popped
     const practiceDirtyRef = useRef(false); // true once any card is answered this practice session
+    const hintUsedRef = useRef(false);
+    const positionRef = useRef(0); // questions shown in this session
     const questionShownAtRef = useRef(null); // timestamp the current question appeared, for difficulty timing
     const cardsRef = useRef(cards); // always-current mirror of `cards`, read inside effects that must NOT re-run just because card metadata (sr/difficulty) changed — see the options-regen effect below
     cardsRef.current = cards;
@@ -904,6 +908,18 @@ export default function FlashcardDrillApp() {
     const [wrongPicks, setWrongPicks] = useState([]);
     useEffect(() => setWrongPicks([]), [currentOptions]);
     // [2026-12-27] keys 1-4 pick an MCQ option
+    // [2026-12-28] upload waiting reviews when not mid-practice.
+    useEffect(() => {
+        if (googleSignedIn && (view !== 'practice' || phase === 'allClear') && pendingCount())
+            syncHistory(getDriveAccessToken, googleEmail);
+    }, [view, phase, googleSignedIn, cards]);
+    // Move rows that an earlier build stored on the cards into the queue.
+    useEffect(() => {
+        if (!cards.some((c) => c.events))
+            return;
+        cards.forEach((c) => (c.events || []).forEach(([t, result, sec, from, to, score]) => addReview({ ...reviewRow(c, (decks.find((d) => d.id === c.deckId) || {}).name || '', result, to, { sec, score }), id: `${c.id}-${t}`, t, from })));
+        persistCards(cards.map(({ events, ...c }) => c));
+    }, [cards]);
     useEffect(() => {
         const onKey = (e) => {
             if (view !== 'practice' || phase !== 'question' || showSolutionReveal || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !/^[1-4]$/.test(e.key) || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))
@@ -1295,6 +1311,8 @@ export default function FlashcardDrillApp() {
         try {
             // [AI key] upload before the local wipe; never wait more than 10s.
             await Promise.race([syncGeminiKey(), new Promise((resolve) => setTimeout(resolve, 10000))]);
+            // [2026-12-28] send waiting reviews before signing out; unsent ones stay queued.
+            await Promise.race([syncHistory(getDriveAccessToken, googleEmail), new Promise((resolve) => setTimeout(resolve, 10000))]);
             if (driveAccessToken) {
                 try {
                     // Best-effort only — sign-out must never hang waiting on Drive.
@@ -2085,6 +2103,9 @@ export default function FlashcardDrillApp() {
         setCurrentOptions(opts);
         setFirstAttempt(true);
         setShowHint(false);
+        hintUsedRef.current = false;
+        if (view === 'practice' && phase === 'question')
+            positionRef.current += 1;
         setShowSolutionReveal(false);
         setFlashWrongIdx(null);
         setFlashCorrectIdx(null);
@@ -2145,6 +2166,7 @@ export default function FlashcardDrillApp() {
     // practice order to use for this session (deck's saved order for Review Due, the
     // ephemeral race-section dropdown for Normal Practice); defaults to 'random'.
     function beginSession(poolIds, returnTo, label, affectsProgress, order, mcqOnly) {
+        positionRef.current = 0;
         if (!poolIds.length)
             return;
         const useOrder = order || 'random';
@@ -2425,7 +2447,7 @@ export default function FlashcardDrillApp() {
                         const next = { ...c };
                         // A missed card was already scheduled at the miss.
                         if (graduates && !wasEverMissed) {
-                            const { move, ...patch } = scheduleCard(c, outcome, elapsedSeconds);
+                            const { move, ...patch } = scheduleCard(c, outcome, deckNameOf(c), reviewInfo(elapsedSeconds));
                             Object.assign(next, patch);
                             phaseMove = move;
                         }
@@ -2489,7 +2511,7 @@ export default function FlashcardDrillApp() {
                     const updated = cardsRef.current.map((c) => {
                         if (c.id !== id)
                             return c;
-                        const { move, ...patch } = scheduleCard(c, 'incorrect', elapsedSeconds);
+                        const { move, ...patch } = scheduleCard(c, 'incorrect', deckNameOf(c), reviewInfo(elapsedSeconds, { wrong: opt.text }));
                         return { ...c, ...patch, difficulty: 'incorrect', updatedAt: Date.now() };
                     });
                     persistCards(updated);
@@ -2512,6 +2534,9 @@ export default function FlashcardDrillApp() {
     function normalizeAnswer(s) {
         return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.,;:!?]+$/, '');
     }
+    // [2026-12-28] extra columns for the review history.
+    const deckNameOf = (c) => (decks.find((d) => d.id === c.deckId) || {}).name || '';
+    const reviewInfo = (sec, extra) => ({ sec, hint: hintUsedRef.current, pos: positionRef.current, u: googleEmail, ...extra });
     function handleWriteSubmit() {
         if (phase !== 'question' || writeRevealed || flashCorrectIdx !== null || flashWrongIdx !== null)
             return;
@@ -2529,7 +2554,7 @@ export default function FlashcardDrillApp() {
                 persistCards(cardsRef.current.map((c) => {
                     if (c.id !== id)
                         return c;
-                    const { move, ...patch } = scheduleCard(c, outcome, questionShownAtRef.current ? (Date.now() - questionShownAtRef.current) / 1000 : null);
+                    const { move, ...patch } = scheduleCard(c, outcome, deckNameOf(c), reviewInfo(questionShownAtRef.current ? (Date.now() - questionShownAtRef.current) / 1000 : null, { tries: Math.min(3, wrongSoFar + 1), wrong: outcome === 'incorrect' ? writeInput.trim() : '', words: writeInput.trim().split(/\s+/).length }));
                     phaseMove = move;
                     return { ...c, ...patch, difficulty: outcome, reviewedDay: todayStr(), updatedAt: Date.now() }; // [2026-12-27] writing card is finished
                 }));
@@ -2935,6 +2960,7 @@ export default function FlashcardDrillApp() {
     const totalWritingDue = cards.filter((c) => cardMode(c) === 'writing' && c.sr && c.sr.due <= today).length;
     // activeCardMode: the card set the open deck screens are showing. Every deck screen below
     // (Deck, Practice All, Practice by Difficulty, Sheet, Import) filters with it.
+    const history = () => loadHistory(getDriveAccessToken, googleSignedIn ? googleEmail : null);
     const activeCardMode = writeMode ? 'writing' : 'mcq';
     const selectedDeck = decks.find((d) => d.id === selectedDeckId) || null;
     const currentCard = view === 'practice' && cycleOrder.length ? cards.find((c) => c.id === cycleOrder[cardPos]) : null;
@@ -3406,7 +3432,7 @@ export default function FlashcardDrillApp() {
     else if (view === 'long' && selectedDeck) {
         const id = selectedDeck.id;
         const commit = (next) => { persistCards(next); triggerAutoBackup({ cards: true, deckId: id }, undefined, next); };
-        content = React.createElement(LongAI, { key: id, deck: selectedDeck, colors: COLORS, BackHeader, MathText, cycleSize, cards: cards.filter((c) => c.deckId === id && cardMode(c) === 'long'), onBack: () => setView('deckChoice'),
+        content = React.createElement(LongAI, { key: id, deck: selectedDeck, colors: COLORS, BackHeader, MathText, cycleSize, cards: cards.filter((c) => c.deckId === id && cardMode(c) === 'long'), onBack: () => setView('deckChoice'), history, reviewer: googleEmail,
             onImport: (parsed, replace) => commit([...(replace ? cards.filter((c) => !(c.deckId === id && cardMode(c) === 'long')) : cards), ...parsed.map((c) => ({ ...c, deckId: id, sr: defaultSr(), difficulty: 'good', updatedAt: Date.now() }))]),
             onGrade: (patches) => commit(cards.map((c) => (patches[c.id] ? { ...c, ...patches[c.id], updatedAt: Date.now() } : c))) });
     }
@@ -3516,7 +3542,7 @@ export default function FlashcardDrillApp() {
         const list = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode);
         content = (React.createElement("div", { className: "flex flex-col gap-3" },
             React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('deck'), title: `${selectedDeck.name} \u00B7 ${writeMode ? 'Writing' : 'MCQ'} stats` }),
-            React.createElement(Stats, { key: `${selectedDeck.id}-${activeCardMode}`, cards: list, name: `${selectedDeck.name} ${writeMode ? 'Writing' : 'MCQ'}`, colors: COLORS, MathText, onPractice: (weak) => beginSession(weak.map((c) => c.id), 'deck', `${selectedDeck.name} \u00B7 Weak spots`, false, 'difficult') })));
+            React.createElement(Stats, { key: `${selectedDeck.id}-${activeCardMode}`, cards: list, deckId: selectedDeck.id, mode: activeCardMode, history, name: `${selectedDeck.name} ${writeMode ? 'Writing' : 'MCQ'}`, colors: COLORS, MathText, onPractice: (weak) => beginSession(weak.map((c) => c.id), 'deck', `${selectedDeck.name} \u00B7 Weak spots`, false, 'difficult') })));
     }
     else if (view === 'learned' && selectedDeck) {
         const list = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode && cardPhase(c) === 'learned');
@@ -4233,7 +4259,7 @@ export default function FlashcardDrillApp() {
                         React.createElement("h2", { style: { color: COLORS.ink }, className: "text-2xl font-bold leading-tight" }, (selectedDeck && selectedDeck.name) || sessionLabel || 'Review'),
                         React.createElement("div", { style: { color: COLORS.inkFaint }, className: "text-sm" },
                             raceActive ? 'Race' : `Cycle ${cycleIndex + 1} of ${cycles.length}`, ", question ", cardPos + 1, " of ", cycleOrder.length)),
-                    currentCard.hint ? (React.createElement("button", { onClick: () => setShowHint((h) => !h), "aria-label": "Show or hide hint", style: { color: COLORS.mustard }, className: "p-1 rounded-full transition-transform duration-150 active:scale-90" }, showHint ? React.createElement(EyeOff, { size: 20 }) : React.createElement(Eye, { size: 20 }))) : React.createElement("div", { style: { width: 28 } })),
+                    currentCard.hint ? (React.createElement("button", { onClick: () => { hintUsedRef.current = true; setShowHint((h) => !h); }, "aria-label": "Show or hide hint", style: { color: COLORS.mustard }, className: "p-1 rounded-full transition-transform duration-150 active:scale-90" }, showHint ? React.createElement(EyeOff, { size: 20 }) : React.createElement(Eye, { size: 20 }))) : React.createElement("div", { style: { width: 28 } })),
                 React.createElement("div", { className: "w-full h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } },
                     React.createElement("div", { className: "h-full rounded-full transition-all duration-300", style: { width: `${progress}%`, backgroundColor: COLORS.accent, color: COLORS.onAccent } })),
                 React.createElement("div", { className: "rounded-2xl border-2 px-5 py-7 shadow-sm", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
