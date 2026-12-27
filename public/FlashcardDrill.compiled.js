@@ -3,6 +3,9 @@ import katex from 'katex';
 import { dayStr, progress, blend, DayStart, getDayStart, applyDayStart } from './day.js'; // [2026-12-27]
 import NoteEditor, { ImmersiveView } from './NoteEditor.js';
 import { marked } from 'marked';
+// [2026-12-28] Stats dashboard and bulk delete.
+import { Stats, logReview } from './stats.js';
+import { DeleteSets } from './manage.js';
 // [Long Answer + AI] Gemini code lives in gemini.js.
 import { LongAI, KeySettings, AiNote, NoteAI, noteHtml, parseLong, syncKey, forgetKey, KEY_FILE } from './gemini.js';
 import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun, PanelLeft, Maximize2 } from 'lucide-react';
@@ -610,7 +613,7 @@ function phaseBadgeLabel(c) {
 // -> { phase?, sr, move: 'toWriting' | 'learned' | null }. Copy phase/sr only.
 // [2026-12-27] Stamp the day, for "12/45 Reviewed". A miss is not "reviewed" yet.
 function scheduleCard(card, outcome) {
-    return { ...scheduleCardBase(card, outcome), [outcome === 'incorrect' ? 'missedDay' : 'reviewedDay']: todayStr() };
+    return { ...scheduleCardBase(card, outcome), log: logReview(card, outcome === 'incorrect'), [outcome === 'incorrect' ? 'missedDay' : 'reviewedDay']: todayStr() };
 }
 function scheduleCardBase(card, outcome) {
     const ph = cardPhase(card);
@@ -3371,6 +3374,7 @@ export default function FlashcardDrillApp() {
                 deckCards.length > 0 && (React.createElement("div", { className: "h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } }, React.createElement("div", { className: "h-full rounded-full transition-all duration-300", style: { width: `${progress(deckCards).part * 100}%`, backgroundColor: blend(COLORS.mustard, COLORS.green, progress(deckCards).part) } })))),
             phaseSummaryEl,
             primaryCardEl,
+            React.createElement("button", { onClick: () => setView('stats'), style: { borderColor: COLORS.accent, color: COLORS.accent, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold" }, "Stats and weak spots"),
             React.createElement("div", { className: "flex flex-col gap-2" },
                 React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs tracking-widest uppercase" }, "Study Only \u00B7 No Scheduling Impact"),
                 studyRowEl,
@@ -3506,6 +3510,12 @@ export default function FlashcardDrillApp() {
         // the shared StampScreen component (defined near the bottom of the file,
         // just above SECTION: SESSION SUMMARY) — restyled once there, applies here too.
         // =====================================================================
+    }
+    else if (view === 'stats' && selectedDeck) {
+        const list = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode);
+        content = (React.createElement("div", { className: "flex flex-col gap-3" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('deck'), title: `${selectedDeck.name} \u00B7 ${writeMode ? 'Writing' : 'MCQ'} stats` }),
+            React.createElement(Stats, { key: `${selectedDeck.id}-${activeCardMode}`, cards: list, colors: COLORS, MathText, onPractice: (weak) => beginSession(weak.map((c) => c.id), 'deck', `${selectedDeck.name} \u00B7 Weak spots`, false, 'difficult') })));
     }
     else if (view === 'learned' && selectedDeck) {
         const list = cards.filter((c) => c.deckId === selectedDeck.id && cardMode(c) === activeCardMode && cardPhase(c) === 'learned');
@@ -3761,6 +3771,12 @@ export default function FlashcardDrillApp() {
                 React.createElement("span", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold" }, "Dark Mode"),
                 React.createElement("button", { onClick: () => persistDarkMode(!darkMode), style: { backgroundColor: darkMode ? COLORS.ink : COLORS.rule }, className: "w-12 h-7 rounded-full relative transition-colors" },
                     React.createElement("span", { className: "absolute top-0.5 w-6 h-6 rounded-full bg-white transition-all", style: { left: darkMode ? '22px' : '2px' } }))),
+            React.createElement(DeleteSets, { decks, cards, notes, colors: COLORS, onDelete: (deckId, kind) => {
+                    if (kind === 'notes')
+                        persistNotes(notes.filter((n) => n.deckId !== deckId));
+                    else
+                        persistCards(cards.filter((c) => !(c.deckId === deckId && cardMode(c) === kind)));
+                } }),
             React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.red, backgroundColor: COLORS.card } },
                 React.createElement("div", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold mb-2" }, "Danger Zone"),
                 !confirmReset ? (React.createElement("button", { onClick: () => setConfirmReset(true), disabled: decks.length === 0, style: { color: COLORS.red, ...fontStyle }, className: "flex items-center gap-2 text-sm font-bold disabled:opacity-40" },
@@ -3957,7 +3973,7 @@ export default function FlashcardDrillApp() {
                     const deckCardList = cards.filter((c) => c.deckId === d.id);
                     const count = deckCardList.length;
                     const mcqCount = deckCardList.filter((c) => cardMode(c) === 'mcq').length;
-                    const writingCount = count - mcqCount;
+                    const writingCount = deckCardList.filter((c) => cardMode(c) === 'writing').length;
                     return (React.createElement("div", { key: d.id, className: "rounded-lg border p-3", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } }, renamingDeckId === d.id ? (React.createElement("div", { className: "flex flex-col gap-2" },
                         React.createElement("input", { type: "text", value: renameDeckDraft, onChange: (e) => setRenameDeckDraft(e.target.value), style: { ...fontStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-lg border-2 px-3 py-2 text-sm focus:outline-none focus:ring-2" }),
                         React.createElement("div", { className: "flex gap-2" },

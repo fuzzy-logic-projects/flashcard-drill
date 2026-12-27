@@ -1,4 +1,5 @@
 import { dayStr } from './day.js';
+import { Stats, logReview } from './stats.js';
 import React, { useEffect, useState } from 'react';
 import { marked } from 'marked';
 const h = React.createElement;
@@ -71,9 +72,9 @@ async function mark(card, answer) {
 function schedule(card, pct) {
     const [name, step] = pct >= 95 ? ['Strong', 2] : pct >= 75 ? ['Good', 1] : pct >= 50 ? ['Weak', 0] : pct > 10 ? ['Poor', -1] : ['Incorrect', -1];
     const old = (card.sr && card.sr.level) || 1;
-    if (old >= DAYS.length && step > 0) return { name, difficulty: name.toLowerCase(), phase: 'learned', sr: { level: DAYS.length, due: '9999-12-31' } };
+    if (old >= DAYS.length && step > 0) return { name, difficulty: name.toLowerCase(), log: logReview(card, false), reviewedDay: today(), phase: 'learned', sr: { level: DAYS.length, due: '9999-12-31' } };
     const level = Math.min(DAYS.length, Math.max(1, old + step));
-    return { name, difficulty: name.toLowerCase(), sr: { level, due: today(DAYS[level - 1]) }, reviewedDay: today() };
+    return { name, difficulty: name.toLowerCase(), sr: { level, due: today(DAYS[level - 1]) }, reviewedDay: today(), log: logReview(card, step < 0) };
 }
 
 const ui = (C) => ({
@@ -147,6 +148,7 @@ export function LongAI({ deck, cards, cycleSize, colors: C, BackHeader, MathText
     }
 
     const back = () => setPage(page.from || { name: 'home' });
+    if (page.name === 'stats') return screen(`${deck.name} · Long stats`, back, h(Stats, { cards, colors: C, MathText, onPractice: (weak) => start(weak, false) }));
     if (page.name === 'sheet') return screen('Sheet', back, page.list.map((c, i) => h('div', { key: c.id, className: 'flex flex-col gap-2 border-t-2 pt-3', style: { borderColor: C.rule } },
         block(`Question ${i + 1}`, c.question), block('Answer', c.correctAnswer), c.hint && block('Hint', c.hint), block('Explanation', c.solution))));
     if (page.name === 'flip') {
@@ -174,6 +176,7 @@ export function LongAI({ deck, cards, cycleSize, colors: C, BackHeader, MathText
         u.btn(`Review Due (${due.length})`, () => start(due, true), !due.length),
         u.btn(`Practice All (${cards.length})`, () => start(shuffle(cards), false), !cards.length, true),
         u.btn('Practice by Difficulty', () => study('tiers', cards), !cards.length, true),
+        u.btn('Stats and weak spots', () => study('stats', cards), false, true),
         u.btn('View as Sheet', () => study('sheet', cards), !cards.length, true),
         u.btn('Flip Through', () => study('flip', cards), !cards.length, true),
         h('textarea', { value: text, onChange: (e) => setText(e.target.value), rows: 8, placeholder: '$Question\n@Model answer\n@Hint (optional)\n#Explanation', className: 'w-full rounded-xl border-2 p-3 text-xs', style: u.box }),

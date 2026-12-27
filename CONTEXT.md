@@ -29,6 +29,10 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - Think Time resets MCQ cards only, skips learned.
 - Import syntax (both modes): `$question`, `@answer`, three `@wrong`, optional `@hint`, `#solution` lines. Replace affects same mode only.
 
+## Stats and bulk delete (2026-12-28)
+- `public/stats.js`: `logReview` writes `card.log={day:[reviews,misses]}` (90 days, Review Due only, syncs with the card); `Stats` is the per-deck, per-mode dashboard.
+- `public/manage.js`: Settings `DeleteSets` removes a deck's Notes, Writing or Long cards. No auto-backup, no tombstones (an older Drive copy can restore them).
+
 ## Gemini (`public/gemini.js`)
 - Long cards: `mode:'long'`, `distractors:[]`; `$q @answer [@hint] #explanation`. Own screen (`view==='long'`): answers all cycles (`cycleSize`), marks everything at the end, no review rounds; has Sheet, Flip, By Difficulty (5 tiers).
 - Marking: Decisions API `gemini-decision-1`, 0-4 score ×25. ≥95 Strong +2, ≥75 Good +1, ≥50 Weak 0, >10 Poor −1, else Incorrect −1. Good/Strong at L7 → learned. Only Review Due saves.
