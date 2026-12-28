@@ -35,7 +35,9 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - `public/manage.js`: Settings `DeleteSets` removes a deck's Notes, Writing or Long cards. No auto-backup, no tombstones (an older Drive copy can restore them).
 
 ## Sounds (2026-12-28)
-- `public/sound.js`: `play('correct'|'wrong'|'done')`, Web Audio, no files. Played on MCQ pick, Writing check, session summary, Long marking finished. Settings toggle; `flashdrill_sound` (per device, not synced).
+- `public/sound.js`: `play('correct'|'wrong'|'done')`, Web Audio, no files. Played on MCQ pick, Writing check, session summary, Long marking finished.
+- Settings: per effect on/off, volume (0-200%), and choice. Right: Slow float (default), Harp flick, Soft dream harp. Wrong: Buzz. Finished: Sparkle shower (default), Level up, Grand ta-da.
+- Stored in `flashdrill_sound` (per device, not synced).
 
 ## Gemini (`public/gemini.js`)
 - Long cards: `mode:'long'`, `distractors:[]`; `$q @answer [@hint] #explanation`. Own screen (`view==='long'`): answers all cycles (`cycleSize`), marks everything at the end, no review rounds; has Sheet, Flip, By Difficulty (5 tiers).
