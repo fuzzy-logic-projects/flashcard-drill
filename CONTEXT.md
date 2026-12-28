@@ -34,6 +34,9 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - `public/history.js`: one row per Review Due answer. Queue in `flashdrill_history_queue` until uploaded to Drive `history-{device}-{YYYY-MM}.json`; Break it down and CSV read Drive + queue. Delete buttons never remove history.
 - `public/manage.js`: Settings `DeleteSets` removes a deck's Notes, Writing or Long cards. No auto-backup, no tombstones (an older Drive copy can restore them).
 
+## Sounds (2026-12-28)
+- `public/sound.js`: `play('correct'|'wrong'|'done')`, Web Audio, no files. Played on MCQ pick, Writing check, session summary, Long marking finished. Settings toggle; `flashdrill_sound` (per device, not synced).
+
 ## Gemini (`public/gemini.js`)
 - Long cards: `mode:'long'`, `distractors:[]`; `$q @answer [@hint] #explanation`. Own screen (`view==='long'`): answers all cycles (`cycleSize`), marks everything at the end, no review rounds; has Sheet, Flip, By Difficulty (5 tiers).
 - Marking: Decisions API `gemini-decision-1`, 0-4 score ×25. ≥95 Strong +2, ≥75 Good +1, ≥50 Weak 0, >10 Poor −1, else Incorrect −1. Good/Strong at L7 → learned. Only Review Due saves.

@@ -7,6 +7,7 @@ import { marked } from 'marked';
 import { Stats, logReview } from './stats.js';
 import { addReview, reviewRow, syncHistory, loadHistory, pendingCount } from './history.js';
 import { DeleteSets } from './manage.js';
+import { play, SoundSetting } from './sound.js'; // [2026-12-28] sound effects
 // [Long Answer + AI] Gemini code lives in gemini.js.
 import { LongAI, KeySettings, AiNote, NoteAI, noteHtml, parseLong, syncKey, forgetKey, KEY_FILE } from './gemini.js';
 import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun, PanelLeft, Maximize2 } from 'lucide-react';
@@ -2400,6 +2401,7 @@ export default function FlashcardDrillApp() {
         const opt = currentOptions[idx];
         if (!opt)
             return;
+        play(opt.correct ? 'correct' : 'wrong');
         const id = cycleOrder[cardPos];
         const elapsedSeconds = questionShownAtRef.current ? (Date.now() - questionShownAtRef.current) / 1000 : 0;
         if (opt.correct) {
@@ -2562,6 +2564,7 @@ export default function FlashcardDrillApp() {
                     setSessionMoves((prev) => ({ ...prev, [phaseMove]: prev[phaseMove] + 1 }));
             }
         }
+        play(normalizeAnswer(writeInput) === normalizeAnswer(card.correctAnswer) ? 'correct' : 'wrong');
         if (normalizeAnswer(writeInput) === normalizeAnswer(card.correctAnswer)) {
             const outcome = ['strong', 'good', 'weak'][wrongSoFar];
             setFlashCorrectIdx(0);
@@ -3752,6 +3755,7 @@ export default function FlashcardDrillApp() {
             React.createElement(BackHeader, { colors: COLORS, onBack: () => { setView('home'); setConfirmReset(false); setConfirmSignOut(false); }, title: "Settings" }),
 // [Long Answer + AI] API key box and instructions.
             React.createElement(DayStart, { colors: COLORS, onChange: () => triggerAutoBackup({ settings: true }) }), // [2026-12-27]
+            React.createElement(SoundSetting, { colors: COLORS }),
             React.createElement(KeySettings, { colors: COLORS, sync: () => syncGeminiKey() }),
             React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                 React.createElement("label", { style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-bold block mb-2" }, "Cards per cycle"),
@@ -4704,6 +4708,7 @@ function SessionSummaryScreen({ colors: COLORS, cards, sessionPoolIds, sessionRe
     const [openHints, setOpenHints] = useState(() => new Set());
     const [openSolutions, setOpenSolutions] = useState(() => new Set());
     const [doneVisible, setDoneVisible] = useState(true);
+    useEffect(() => { play('done'); }, []);
     // chromeInsetPx: how many px of the bottom of the true visible viewport are
     // currently covered by the browser's own UI (address bar / bottom toolbar,
     // on-screen nav gestures, etc). `position:fixed; bottom:0` is anchored to the

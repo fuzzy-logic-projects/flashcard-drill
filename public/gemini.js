@@ -1,4 +1,5 @@
 import { dayStr } from './day.js';
+import { play } from './sound.js';
 import { Stats, logReview } from './stats.js';
 import { addReview, reviewRow } from './history.js';
 import React, { useEffect, useState } from 'react';
@@ -122,6 +123,7 @@ export function LongAI({ deck, cards, cycleSize, colors: C, BackHeader, MathText
         }
         if (state.save && Object.keys(patches).length) onGrade(patches); // one save for all cards
         setRun({ ...state, results }); setMsg(error); setBusy('');
+        if (!error) play('done');
     }
 
     if (run) {
