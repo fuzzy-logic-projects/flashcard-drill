@@ -61,6 +61,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - Desktop `lg:` sidebar (can be hidden; floating button brings it back), mobile header. Wide views: `noteRead,deck,deckChoice,notes,editZone,sheet,settings,backup`.
 - Keep difficulty `tiers` arrays in sync (Good uses `COLORS.incorrect`); keep Cards (blue)/Notes (violet) accents consistent.
 - Keep WCAG AA contrast.
+- Session summary Done bar is `fixed` but takes left/width from the card column (`columnRef`); don't centre it on the window.
 - Flex shrinking needs `min-w-0`. No `overflow` on app outer panel (breaks sticky).
 - Note tables: `.note-table-wrap` scrolls, table is `min-width:max-content`; no word-break on cells.
 - Replacing a `view` branch: stop at the next `else if`.
