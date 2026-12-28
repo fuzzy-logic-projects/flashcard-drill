@@ -4682,7 +4682,7 @@ function StampScreen({ tone, title, subtitle, buttonLabel, onContinue, colors: C
 // distinct from the other four.
 //
 // The Done button lives in a `position: fixed` bar pinned to the bottom of the
-// screen (`.done-bar`, width-matched to the card column) instead of the in-flow
+// screen (`.done-bar`, left/width measured from the card column) instead of the in-flow
 // page — a `useEffect` scroll listener compares each scroll event's window.scrollY
 // against the previous one: scrolling down hides the bar, scrolling up (or being
 // within 16px of the top) shows it, both via a CSS transform/opacity transition
@@ -4764,6 +4764,23 @@ function SessionSummaryScreen({ colors: COLORS, cards, sessionPoolIds, sessionRe
             });
         });
     }, []);
+    // The fixed Done bar is positioned against the window, so it copies the card
+    // column's left/width (the sidebar shifts the column off the window's centre).
+    // Re-measured after every render (sidebar show/hide) and on window resize.
+    const columnRef = useRef(null);
+    const [barBox, setBarBox] = useState(null);
+    const measureColumn = () => {
+        const el = columnRef.current;
+        if (!el)
+            return;
+        const { left, width } = el.getBoundingClientRect();
+        setBarBox((prev) => (prev && prev.left === left && prev.width === width ? prev : { left, width }));
+    };
+    useEffect(measureColumn);
+    useEffect(() => {
+        window.addEventListener('resize', measureColumn);
+        return () => window.removeEventListener('resize', measureColumn);
+    }, []);
     const lastScrollYRef = useRef(0);
     useEffect(() => {
         lastScrollYRef.current = window.scrollY || 0;
@@ -4840,7 +4857,7 @@ function SessionSummaryScreen({ colors: COLORS, cards, sessionPoolIds, sessionRe
     tiers.forEach((t) => { counts[t.key] = 0; });
     items.forEach((it) => { counts[it.outcome] = (counts[it.outcome] || 0) + 1; });
     const visibleItems = filterTier ? items.filter((it) => it.outcome === filterTier) : items;
-    return (React.createElement("div", { className: "flex flex-col gap-4 -mb-4" },
+    return (React.createElement("div", { ref: columnRef, className: "flex flex-col gap-4 -mb-4" },
         React.createElement("div", { className: "flex flex-col items-center gap-1 pt-2" },
             React.createElement("div", { className: "stamp-el rounded-lg px-7 py-5 text-center flex flex-col items-center gap-1.5 shadow-sm", style: { border: `4px double ${COLORS.green}`, backgroundColor: COLORS.greenBg, transform: 'rotate(-4deg)' } },
                 React.createElement(Check, { size: 18, style: { color: COLORS.green } }),
@@ -4885,15 +4902,15 @@ function SessionSummaryScreen({ colors: COLORS, cards, sessionPoolIds, sessionRe
                     React.createElement(MathText, { text: it.solution }))) : null));
         })),
         React.createElement("div", { className: "h-24", "aria-hidden": "true" }),
-        React.createElement("div", { className: "fixed inset-x-0 bottom-0 z-20 flex justify-center pointer-events-none", style: { bottom: `${chromeInsetPx}px` } },
-            React.createElement("div", { className: "done-bar w-full max-w-sm md:max-w-lg pointer-events-auto", style: {
+        React.createElement("div", { className: "fixed z-20 pointer-events-none", style: { left: barBox ? barBox.left : 0, width: barBox ? barBox.width : '100%', bottom: `${chromeInsetPx}px` } },
+            React.createElement("div", { className: "done-bar w-full pointer-events-auto", style: {
                     backgroundColor: COLORS.paper,
                     borderTop: `2px solid ${COLORS.rule}`,
                     boxShadow: '0 -6px 16px -4px rgba(0,0,0,0.12)',
                     transform: doneVisible ? 'translateY(0)' : 'translateY(150%)',
                     opacity: doneVisible ? 1 : 0,
                 } },
-                React.createElement("div", { className: "w-full max-w-sm mx-auto px-5 pt-3", style: { paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' } },
+                React.createElement("div", { className: "w-full pt-3", style: { paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' } },
                     React.createElement("button", { onClick: onDone, style: { backgroundColor: COLORS.green, fontFamily: "'Atkinson Hyperlegible', sans-serif" }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide flex items-center justify-center gap-2" },
                         React.createElement(Check, { size: 16 }),
                         "Done"))))));
