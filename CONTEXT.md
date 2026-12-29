@@ -42,6 +42,11 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 ## Flip Through (2026-12-29)
 - `public/FlipCard.js`: centred 3D flip card; tap flips both ways. Front: question, Show hint, Show options (shuffled once, only if the card has wrong options). Back: answer, Show explanation (`solution`). Buttons must `stopPropagation`.
 
+## Learn Latest Cards (2026-12-29)
+- MCQ and Writing imports get `latest:true` and `sr.due=LEARNED_DUE`. Every study list, sheet, race and Think Time reset must skip `latest`.
+- `public/LearnLatest.js` (`view==='learn'`), per card: (1) question locked for 0.4s/word (min 2s), then judge each option one at a time with explanations; (2) FlipCard; (3) optional typing.
+- Finishing (or skipping phase 3) removes `latest` and sets `sr=defaultSr()` (due today). No history or level changes. Older cards are unaffected.
+
 ## Gemini (`public/gemini.js`)
 - Long cards: `mode:'long'`, `distractors:[]`; `$q @answer [@hint] #explanation`. Own screen (`view==='long'`): answers all cycles (`cycleSize`), marks everything at the end, no review rounds; has Sheet, Flip, By Difficulty (5 tiers).
 - Marking: Decisions API `gemini-decision-1`, 0-4 score ×25. ≥95 Strong +2, ≥75 Good +1, ≥50 Weak 0, >10 Poor −1, else Incorrect −1. Good/Strong at L7 → learned. Only Review Due saves.
