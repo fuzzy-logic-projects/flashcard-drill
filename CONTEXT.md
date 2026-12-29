@@ -39,6 +39,9 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - Settings: per effect on/off, volume (0-200%), and choice. Right: Slow float (default), Harp flick, Soft dream harp. Wrong: Buzz. Finished: Sparkle shower (default), Level up, Grand ta-da.
 - Stored in `flashdrill_sound` (per device, not synced).
 
+## Flip Through (2026-12-29)
+- `public/FlipCard.js`: centred 3D flip card; tap flips both ways. Front: question, Show hint, Show options (shuffled once, only if the card has wrong options). Back: answer, Show explanation (`solution`). Buttons must `stopPropagation`.
+
 ## Gemini (`public/gemini.js`)
 - Long cards: `mode:'long'`, `distractors:[]`; `$q @answer [@hint] #explanation`. Own screen (`view==='long'`): answers all cycles (`cycleSize`), marks everything at the end, no review rounds; has Sheet, Flip, By Difficulty (5 tiers).
 - Marking: Decisions API `gemini-decision-1`, 0-4 score ×25. ≥95 Strong +2, ≥75 Good +1, ≥50 Weak 0, >10 Poor −1, else Incorrect −1. Good/Strong at L7 → learned. Only Review Due saves.

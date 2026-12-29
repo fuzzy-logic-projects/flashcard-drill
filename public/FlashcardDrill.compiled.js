@@ -8,6 +8,7 @@ import { Stats, logReview } from './stats.js';
 import { addReview, reviewRow, syncHistory, loadHistory, pendingCount } from './history.js';
 import { DeleteSets } from './manage.js';
 import { play, SoundSetting } from './sound.js'; // [2026-12-28] sound effects
+import { FlipCard } from './FlipCard.js'; // [2026-12-29]
 // [Long Answer + AI] Gemini code lives in gemini.js.
 import { LongAI, KeySettings, AiNote, NoteAI, noteHtml, parseLong, syncKey, forgetKey, KEY_FILE } from './gemini.js';
 import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun, PanelLeft, Maximize2 } from 'lucide-react';
@@ -3557,7 +3558,7 @@ export default function FlashcardDrillApp() {
             : React.createElement(NoteEditor, { key: n.id, note: n, colors: COLORS, onSave: saveNote, onBack: () => setView('notes') });
         // =====================================================================
         // SECTION: FLIP SCREEN  (search: SECTION: FLIP SCREEN)
-        // Tap-to-reveal card. Never affects scheduling or difficulty.
+        // Flipping card (FlipCard.js). Never affects scheduling or difficulty.
         // Redesigned 2026-07-20: added a thin progress bar under the header (same
         // track/fill language as Practice's), which fills through when a card's
         // answer is revealed, not just on advance. Card frame and Next Card
@@ -3596,7 +3597,7 @@ export default function FlashcardDrillApp() {
             // revealed, so the bar visibly ticks forward on each reveal rather than only
             // on advance — same 150–300ms fill motion as Practice's top bar.
             const flipProgress = flipOrder.length ? ((flipIndex + (flipShowAnswer ? 1 : 0)) / flipOrder.length) * 100 : 0;
-            content = (React.createElement("div", { className: "flex flex-col gap-4" },
+            content = (React.createElement("div", { className: "flex flex-col gap-4 justify-center", style: { minHeight: '85vh' } },
                 React.createElement("div", { className: "flex justify-between items-center" },
                     React.createElement("button", { "aria-label": "Back", onClick: () => setView(returnView), style: { color: COLORS.inkFaint }, className: "p-1 rounded-full transition-transform duration-150 active:scale-90" },
                         React.createElement(ChevronLeft, { size: 20 })),
@@ -3609,18 +3610,7 @@ export default function FlashcardDrillApp() {
                     React.createElement("div", { style: { width: 28 } })),
                 React.createElement("div", { className: "w-full h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } },
                     React.createElement("div", { className: "h-full rounded-full transition-all duration-300", style: { width: `${flipProgress}%`, backgroundColor: COLORS.accent, color: COLORS.onAccent } })),
-                React.createElement("button", { onClick: () => !flipShowAnswer && setFlipShowAnswer(true), className: "w-full rounded-2xl border-2 px-5 py-8 text-left shadow-sm transition-transform duration-150 active:scale-[0.99] focus:outline-none focus:ring-2", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
-                    React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs uppercase tracking-widest mb-2" }, "Question"),
-                    React.createElement(MathText, { text: flipCard.question, style: { ...fontStyle, color: COLORS.ink }, className: "text-base leading-relaxed font-medium mb-4 block" }),
-                    flipShowAnswer ? (React.createElement(React.Fragment, null,
-                        React.createElement("div", { style: { ...monoStyle, color: COLORS.green }, className: "text-xs uppercase tracking-widest mb-1" }, "Answer"),
-                        React.createElement(MathText, { text: flipCard.correctAnswer, style: { ...fontStyle, color: COLORS.ink }, className: "text-base font-medium block" }),
-                        flipCard.hint && (React.createElement("p", { style: { ...fontStyle, color: COLORS.mustardText }, className: "text-xs mt-3 italic" },
-                            "Hint: ",
-                            React.createElement(MathText, { text: flipCard.hint }))),
-                        flipCard.solution && (React.createElement("p", { style: { ...fontStyle, color: COLORS.solutionText }, className: "text-xs mt-2 italic" },
-                            "Solution: ",
-                            React.createElement(MathText, { text: flipCard.solution }))))) : (React.createElement("p", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs" }, "Tap to reveal answer"))),
+                React.createElement(FlipCard, { key: `${flipIndex}-${flipCard.id}`, card: flipCard, flipped: flipShowAnswer, onFlip: () => setFlipShowAnswer((v) => !v), colors: COLORS, fontStyle, MathText, shuffle }),
                 flipShowAnswer && (React.createElement("button", { onClick: () => {
                         if (flipIndex + 1 < flipOrder.length) {
                             setFlipIndex(flipIndex + 1);
