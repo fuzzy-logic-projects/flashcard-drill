@@ -196,7 +196,10 @@ const SAMPLE_TEXT = `$Who is known as the chief architect of the Indian Constitu
 @Jawaharlal Nehru
 @Sardar Vallabhbhai Patel
 @He chaired the Constitution Drafting Committee
-#Ambedkar chaired the Drafting Committee of the Constituent Assembly and shaped the Constitution's structure on fundamental rights.`;
+#Ambedkar chaired the Drafting Committee of the Constituent Assembly and shaped the Constitution's structure on fundamental rights.
+#Gandhi was not a member of the Constituent Assembly.
+#Nehru moved the Objectives Resolution but did not head the drafting.
+#Patel chaired the committee on fundamental rights and minorities, not drafting.`;
 // [Separate card sets — 2026-12-07; changed 2026-12-22] Placeholder shown in the Import box
 // when importing into Cards Writing Mode. Same shape as an MCQ card: $question, @answer,
 // 3 wrong @options (mandatory), optional 5th @hint, optional #explanation. The card starts
@@ -207,7 +210,10 @@ const SAMPLE_WRITING_TEXT = `$What is the capital of India?
 @Kolkata
 @Chennai
 @Also home to the Red Fort
-#Delhi is the seat of India's central government.`;
+#Delhi is the seat of India's central government.
+#Mumbai is the capital of Maharashtra.
+#Kolkata was the capital of British India until 1911.
+#Chennai is the capital of Tamil Nadu.`;
 // ===== FUNCTIONS: CORE HELPERS (search: FUNCTIONS: CORE HELPERS) =====
 // shuffle: randomizes the order of an array (used for MCQ options, card order).
 function shuffle(arr) {
@@ -394,11 +400,23 @@ function parseCards(text, mode, opts) {
         if (!current)
             return;
         const at = current.atLines;
-        const solutionText = current.solutionLines.length ? current.solutionLines.join('\n') : null;
+        // "#" lines: 0, 1 (answer) or 4 (answer, then why each distractor is wrong, in order).
+        const ex = current.solutionLines;
+        const solutionText = ex[0] || null;
+        const whyWrong = ex.length === 4 ? ex.slice(1).map((e) => unmaskMathRegions(e, stored)) : null;
         const lineCountOk = at.length === 4 || at.length === 5;
         const legacyCountOk = allowLegacy && (at.length === 1 || at.length === 2);
         const shortQ = unmaskMathRegions(current.question, stored).slice(0, 44);
-        if (isWriting && (lineCountOk || legacyCountOk) && !at[0]) {
+        if (current.question && ![0, 1, 4].includes(ex.length)) {
+            errors.push(`"${shortQ}" has ${ex.length} # lines, needs 1 (answer only) or 4 (answer + all 3 wrong options).`);
+        }
+        else if (ex.length === 4 && ex.some((e) => !e)) {
+            errors.push(`"${shortQ}" has an empty # line \u2014 with 4 # lines, fill in all of them.`);
+        }
+        else if (ex.length === 4 && legacyCountOk) {
+            errors.push(`"${shortQ}" has no wrong options, so it can only have 1 # line.`);
+        }
+        else if (isWriting && (lineCountOk || legacyCountOk) && !at[0]) {
             // A writing card with a blank @answer could never be answered correctly.
             errors.push(`"${shortQ}" has an empty @answer line.`);
         }
@@ -428,6 +446,7 @@ function parseCards(text, mode, opts) {
                 distractors: [unmaskMathRegions(at[1], stored), unmaskMathRegions(at[2], stored), unmaskMathRegions(at[3], stored)],
                 hint: at.length === 5 ? unmaskMathRegions(at[4], stored) : null,
                 solution: solutionText ? unmaskMathRegions(solutionText, stored) : null,
+                distractorSolutions: whyWrong,
                 createdAt: Date.now() + cards.length,
             });
         }
@@ -453,6 +472,10 @@ function parseCards(text, mode, opts) {
             if (current)
                 current.solutionLines.push(line.slice(1).trim());
         }
+        // A line with no $ @ # prefix right after a "#" line continues that explanation.
+        else if (current && current.solutionLines.length) {
+            current.solutionLines[current.solutionLines.length - 1] += `\n${line}`;
+        }
     });
     pushCurrent();
     return { cards, errors };
@@ -468,7 +491,9 @@ function cardToRawText(c) {
     if (c.hint)
         lines.push(`@${c.hint}`);
     if (c.solution)
-        c.solution.split('\n').forEach((l) => lines.push(`#${l}`));
+        lines.push(`#${c.solution}`);
+    if (c.solution && c.distractorSolutions)
+        c.distractorSolutions.forEach((e) => lines.push(`#${e}`));
     return lines.join('\n');
 }
 // todayStr / addDaysStr: date helpers used by the spaced-repetition scheduler.
@@ -2097,9 +2122,9 @@ export default function FlashcardDrillApp() {
         const dis = card.distractors || [];
         const opts = !forceMcq && isTypingCard(card) ? [] : shuffle([
             { text: card.correctAnswer, correct: true },
-            { text: dis[0], correct: false },
-            { text: dis[1], correct: false },
-            { text: dis[2], correct: false },
+            { text: dis[0], correct: false, why: (card.distractorSolutions || [])[0] },
+            { text: dis[1], correct: false, why: (card.distractorSolutions || [])[1] },
+            { text: dis[2], correct: false, why: (card.distractorSolutions || [])[2] },
         ]);
         setCurrentOptions(opts);
         setFirstAttempt(true);
@@ -2795,7 +2820,7 @@ export default function FlashcardDrillApp() {
         const p = parsed[0];
         const editedDeckId = editedCard.deckId;
         const nextCards = cards.map((c) => c.id === editingCardId
-            ? { ...c, question: p.question, correctAnswer: p.correctAnswer, distractors: p.distractors, hint: p.hint, solution: p.solution, difficulty: 'good', updatedAt: Date.now() }
+            ? { ...c, question: p.question, correctAnswer: p.correctAnswer, distractors: p.distractors, hint: p.hint, solution: p.solution, distractorSolutions: p.distractorSolutions || null, difficulty: 'good', updatedAt: Date.now() }
             : c);
         persistCards(nextCards);
         triggerAutoBackup({ cards: true, deckId: editedDeckId }, undefined, nextCards);
@@ -3239,14 +3264,14 @@ export default function FlashcardDrillApp() {
                     React.createElement("b", null, "3 wrong options (required)"),
                     ", and an optional 5th as a hint. An optional line starting with ",
                     React.createElement("b", null, "#"),
-                    " adds an explanation. New cards start in the MCQ phase; once you have answered them right at the 15-day MCQ review they move to the Writing phase, where you type the answer with no options.")) : (React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm" },
+                    " explains the answer. Use 1 such line, or 4 to also explain why each wrong option is wrong (same order). New cards start in the MCQ phase; once you have answered them right at the 15-day MCQ review they move to the Writing phase, where you type the answer with no options.")) : (React.createElement("p", { style: { ...fontStyle, color: COLORS.inkFaint }, className: "text-sm" },
                     "One block per question. Start each with ",
                     React.createElement("b", null, "$"),
                     ", then exactly 4 or 5 lines starting with ",
                     React.createElement("b", null, "@"),
                     " \u2014 first is the correct answer, the optional 5th is a hint. An optional line starting with ",
                     React.createElement("b", null, "#"),
-                    " adds a solution/explanation, independent of the hint.")),
+                    " explains the answer. Use 1 such line, or 4 to also explain why each wrong option is wrong (same order).")),
                 React.createElement("textarea", { value: importText, onChange: (e) => { setImportText(e.target.value); setParsedPreview(null); }, placeholder: writeMode ? SAMPLE_WRITING_TEXT : SAMPLE_TEXT, rows: 9, style: { ...monoStyle, borderColor: COLORS.rule, backgroundColor: COLORS.card, color: COLORS.ink }, className: "w-full rounded-xl border-2 p-3 text-xs leading-relaxed focus:outline-none focus:ring-2" }),
                 React.createElement("button", { onClick: handleImportParse, disabled: !importText.trim(), style: { borderColor: COLORS.rule, color: COLORS.ink, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold disabled:opacity-40" }, "Parse"),
                 parsedPreview && (React.createElement("div", { className: "rounded-xl border-2 p-3", style: { borderColor: parsedPreview.errors.length ? COLORS.red : COLORS.green, backgroundColor: COLORS.card } },
@@ -4278,12 +4303,16 @@ export default function FlashcardDrillApp() {
                     React.createElement("button", { onClick: continueAfterSolution, style: { backgroundColor: COLORS.accent, color: COLORS.onAccent, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide transition-transform duration-200 active:scale-[0.98]" }, nextButtonLabel()))) : isWritingCard ? writingEl : (React.createElement("div", { className: "flex flex-col gap-3" }, wrongPicks.length > 0 && React.createElement("div", { role: "status", className: "text-sm font-bold", style: { color: COLORS.red } }, "Wrong, try again"), currentOptions.map((opt, i) => {
                     const isWrong = flashWrongIdx === i || wrongPicks.includes(i);
                     const isRight = flashCorrectIdx === i;
-                    return (React.createElement("button", { key: i, onClick: () => handleOptionClick(i), disabled: flashCorrectIdx !== null || (raceActive && flashWrongIdx !== null), className: `w-full text-left rounded-xl border-2 px-4 py-3 flex items-center gap-3 shadow-sm transition-all duration-150 focus:outline-none focus:ring-2 active:scale-[0.98] ${!answered ? 'lg:hover:-translate-y-0.5 lg:hover:shadow-md' : ''} ${isWrong ? 'animate-shake' : ''}`, style: {
+                    return (React.createElement(React.Fragment, { key: i },
+                    React.createElement("button", { onClick: () => handleOptionClick(i), disabled: flashCorrectIdx !== null || (raceActive && flashWrongIdx !== null), className: `w-full text-left rounded-xl border-2 px-4 py-3 flex items-center gap-3 shadow-sm transition-all duration-150 focus:outline-none focus:ring-2 active:scale-[0.98] ${!answered ? 'lg:hover:-translate-y-0.5 lg:hover:shadow-md' : ''} ${isWrong ? 'animate-shake' : ''}`, style: {
                             borderColor: isWrong ? COLORS.red : isRight ? COLORS.green : COLORS.rule,
                             backgroundColor: isWrong ? COLORS.flashRedBg : isRight ? COLORS.flashGreenBg : COLORS.card,
                             opacity: wrongPicks.includes(i) ? 0.65 : 1,
                         } },
-                        React.createElement(MathText, { text: opt.text, style: { ...fontStyle, color: COLORS.ink }, className: "text-base" })));
+                        React.createElement(MathText, { text: opt.text, style: { ...fontStyle, color: COLORS.ink }, className: "text-base" })),
+                    // Why this pick is wrong. Stays up with the marked option. Not in Race (it moves on at once).
+                    !raceActive && opt.why && wrongPicks.includes(i) && (React.createElement("div", { role: "status", className: "rounded-xl border-2 border-dashed px-4 py-2", style: { borderColor: COLORS.red, backgroundColor: COLORS.card } },
+                        React.createElement(MathText, { text: opt.why, style: { ...fontStyle, color: COLORS.ink }, className: "text-sm leading-relaxed block whitespace-pre-wrap" })))));
                 })))));
         }
         else if (phase === 'cycleComplete') {

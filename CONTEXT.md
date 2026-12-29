@@ -11,7 +11,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 
 ## Data
 - Deck: `{id,name,category,createdAt,strongOffsetSec?,goodOffsetSec?,practiceOrder?}`; order `new|old|difficult|random` (default).
-- Card: `{id,deckId,mode?,phase?,question,correctAnswer,distractors[3],hint?,solution?,createdAt,updatedAt?,sr:{level,due},difficulty,reviewedDay?,missedDay?}`; difficulty `strong|good|weak|incorrect`.
+- Card: `{id,deckId,mode?,phase?,question,correctAnswer,distractors[3],hint?,solution?,distractorSolutions?,createdAt,updatedAt?,sr:{level,due},difficulty,reviewedDay?,missedDay?}`; difficulty `strong|good|weak|incorrect`.
 - Note: `{id,deckId,title,body,contentType:'rich'|'markdown'|'html',bgColor?,createdAt,modifiedAt,updatedAt?}`. Old `sr` unused.
 - Settings: `{cycleSize}`; Drive `settings.json` adds `dayStart:{h,at}` (newest `at` wins; read Drive before writing).
 - Keys: `flashdrill:v2:{decks,cards,notes,settings,fontSize,darkMode,sidebarHidden,backupMeta,driveTokenCache}`; day start in `flashdrill_day_start`.
@@ -27,7 +27,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - MCQ tier: answer time vs 0.4s/word. Writing: try 1/2/3/fail = strong/good/weak/incorrect; ignores case, extra spaces, one trailing punctuation.
 - Sessions split into `cycleSize` cycles; MCQ misses trigger review rounds.
 - Think Time resets MCQ cards only, skips learned.
-- Import syntax (both modes): `$question`, `@answer`, three `@wrong`, optional `@hint`, `#solution` lines. Replace affects same mode only.
+- Import syntax (both modes): `$question`, `@answer`, three `@wrong`, optional `@hint`, `#` lines: 0, 1 (answer → `solution`) or 4 (+ one per wrong option, in order → `distractorSolutions[3]`); an unprefixed line continues the `#` above. A picked wrong option shows its explanation (not in Race). Long cards unchanged. Replace affects same mode only.
 
 ## Stats and bulk delete (2026-12-28)
 - `public/stats.js`: `logReview` writes `card.log={day:[reviews,misses]}` (90 days, Review Due only, syncs with the card); `Stats` is the per-deck, per-mode dashboard.
