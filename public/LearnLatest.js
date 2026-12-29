@@ -1,18 +1,18 @@
 // Learn Latest Cards: every newly imported MCQ / Writing card passes through here before it can be due.
-// Phase 1: timed reading, then judge each option. Phase 2: flip card. Phase 3 (optional): type the answer.
-// Give it a new `key` per card. Nothing here touches levels or history.
+// Each phase runs over ALL cards before the next: 1 judge options, 2 flip, 3 (optional, asked once) type the answer.
+// The reading-time lock is deliberately invisible: never show a countdown. Nothing here touches levels or history.
 import React, { useState, useEffect } from 'react';
 import { FlipCard } from './FlipCard.js';
 import { play } from './sound.js';
 
 const h = React.createElement;
 
-export function LearnCard({ card, onDone, colors, fontStyle, MathText, shuffle, normalize }) {
+function LearnCard({ card, phase, onNext, colors, fontStyle, MathText, shuffle, normalize }) {
     const [options] = useState(() => shuffle([card.correctAnswer, ...(card.distractors || [])]
         .map((text, i) => ({ text, ok: i === 0, why: i === 0 ? card.solution : (card.distractorSolutions || [])[i - 1] }))
         .filter((o) => o.text)));
-    const [step, setStep] = useState('read'); // read, ask, options, flip, askWrite, write
-    const [left, setLeft] = useState(() => Math.max(2, Math.ceil(0.4 * String(card.question).split(/\s+/).filter(Boolean).length)));
+    const [step, setStep] = useState(phase === 1 ? 'read' : phase === 2 ? 'flip' : 'write'); // read, ask, wait, options, flip, write
+    const [locked, setLocked] = useState(phase !== 3);
     const [i, setI] = useState(0);
     const [said, setSaid] = useState(null);
     const [flipped, setFlipped] = useState(false);
@@ -21,11 +21,11 @@ export function LearnCard({ card, onDone, colors, fontStyle, MathText, shuffle, 
     const [result, setResult] = useState(null); // null, 'right', 'wrong', 'shown'
 
     useEffect(() => {
-        if (step !== 'read') return undefined;
-        if (left <= 0) { setStep('ask'); return undefined; }
-        const t = setTimeout(() => setLeft(left - 1), 1000);
+        if (phase === 3) return undefined;
+        const ms = 1000 * Math.max(2, 0.4 * String(card.question).split(/\s+/).filter(Boolean).length);
+        const t = setTimeout(() => { setLocked(false); setStep((s) => (s === 'read' ? 'ask' : s)); }, ms);
         return () => clearTimeout(t);
-    }, [step, left]);
+    }, []);
 
     const ink = { ...fontStyle, color: colors.ink };
     const text = (value, className, style) => h(MathText, { text: value, className, style: style || ink });
@@ -43,9 +43,7 @@ export function LearnCard({ card, onDone, colors, fontStyle, MathText, shuffle, 
 
     if (step === 'read' || step === 'ask') {
         return wrap(label('Phase 1 of 3 · Read and judge'), box(colors.rule, question),
-            step === 'read'
-                ? h('p', { className: 'text-center text-sm', style: { ...fontStyle, color: colors.inkFaint } }, `Read the question… ${left}s`)
-                : wrap(note('Do you want to see the options?'),
+            step === 'ask' && wrap(note('Do you want to see the options?'),
                     row(btn('Not yet', () => setStep('wait')), btn('Yes', () => setStep('options'), true))));
     }
     if (step === 'wait') {
@@ -64,18 +62,14 @@ export function LearnCard({ card, onDone, colors, fontStyle, MathText, shuffle, 
                 ? wrap(note('Is this the answer?'), row(btn('No', () => judge(false)), btn('Yes', () => judge(true))))
                 : wrap(note(verdict),
                     o.why && text(o.why, 'text-sm leading-relaxed block text-center', { ...fontStyle, color: colors.solutionText }),
-                    row(btn(i + 1 < options.length ? 'Next option' : 'Go to Phase 2', () => {
-                        if (i + 1 < options.length) { setI(i + 1); setSaid(null); } else setStep('flip');
+                    row(btn(i + 1 < options.length ? 'Next option' : 'Next', () => {
+                        if (i + 1 < options.length) { setI(i + 1); setSaid(null); } else onNext();
                     }, true))));
     }
     if (step === 'flip') {
         return wrap(label('Phase 2 of 3 · Flip through'),
-            h(FlipCard, { card, flipped, onFlip: () => { setFlipped(!flipped); setSeen(true); }, colors, fontStyle, MathText, shuffle }),
-            seen && row(btn('Continue', () => setStep('askWrite'), true)));
-    }
-    if (step === 'askWrite') {
-        return wrap(label('Phase 3 of 3 · Optional'), box(colors.rule, question), note('Do you want to practise writing the answer?'),
-            row(btn('Skip', onDone), btn('Yes', () => setStep('write'), true)));
+            h(FlipCard, { card, flipped, locked, onFlip: () => { if (locked) return; setFlipped(!flipped); setSeen(true); }, colors, fontStyle, MathText, shuffle }),
+            seen && row(btn('Next', onNext, true)));
     }
     const check = () => {
         if (!typed.trim()) return;
@@ -96,6 +90,33 @@ export function LearnCard({ card, onDone, colors, fontStyle, MathText, shuffle, 
         result === 'right' && note('Correct!'),
         over && box(colors.green, text(card.correctAnswer, 'font-bold block'),
             card.solution && text(card.solution, 'text-sm block', { ...fontStyle, color: colors.solutionText })),
-        over ? row(btn('Finish card', onDone, true))
+        over ? row(btn('Next', onNext, true))
             : row(btn('Show answer', () => setResult('shown')), btn('Check', check, true)));
+}
+
+export function LearnSession({ cards, onFinish, ...ui }) {
+    const [list] = useState(() => cards); // fixed for the whole session
+    const [phase, setPhase] = useState(1);
+    const [i, setI] = useState(0);
+    const [asking, setAsking] = useState(false);
+    const { colors, fontStyle } = ui;
+    const next = () => {
+        if (i + 1 < list.length) setI(i + 1);
+        else if (phase === 1) { setPhase(2); setI(0); }
+        else if (phase === 2) setAsking(true);
+        else onFinish();
+    };
+    const btn = (label, onClick, solid) => h('button', {
+        type: 'button', onClick,
+        className: 'flex-1 rounded-xl border-2 py-3 px-3 font-bold active:scale-95',
+        style: { ...fontStyle, borderColor: colors.accent, backgroundColor: solid ? colors.accent : 'transparent', color: solid ? colors.onAccent : colors.ink },
+    }, label);
+    if (asking) {
+        return h('div', { className: 'flex flex-col gap-4 text-center' },
+            h('p', { className: 'font-bold', style: { ...fontStyle, color: colors.ink } }, 'Phase 2 done. Do you want to proceed with Phase 3 (writing the answers)?'),
+            h('div', { className: 'flex gap-3' }, btn('Skip', onFinish), btn('Yes', () => { setAsking(false); setPhase(3); setI(0); }, true)));
+    }
+    return h('div', { className: 'flex flex-col gap-3 min-w-0' },
+        h('p', { className: 'text-xs text-center', style: { ...fontStyle, color: colors.inkFaint } }, `Card ${i + 1} of ${list.length}`),
+        h(LearnCard, { key: `${phase}-${list[i].id}`, card: list[i], phase, onNext: next, ...ui }));
 }

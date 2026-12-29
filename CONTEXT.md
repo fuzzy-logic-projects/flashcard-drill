@@ -44,8 +44,9 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 
 ## Learn Latest Cards (2026-12-29)
 - MCQ and Writing imports get `latest:true` and `sr.due=LEARNED_DUE`. Every study list, sheet, race and Think Time reset must skip `latest`.
-- `public/LearnLatest.js` (`view==='learn'`), per card: (1) question locked for 0.4s/word (min 2s), then judge each option one at a time with explanations; (2) FlipCard; (3) optional typing.
-- Finishing (or skipping phase 3) removes `latest` and sets `sr=defaultSr()` (due today). No history or level changes. Older cards are unaffected.
+- `public/LearnLatest.js` (`view==='learn'`, `LearnSession`): each phase covers ALL cards before the next. (1) judge each option with explanations; (2) FlipCard; (3) typing, asked once, optional.
+- Phases 1 and 2 lock for 0.4s/word of the question (min 2s). The lock is invisible: never show a countdown.
+- All cards lose `latest` together at the end of the session (`sr=defaultSr()`, due today); leaving early restarts from phase 1. No history or level changes.
 
 ## Gemini (`public/gemini.js`)
 - Long cards: `mode:'long'`, `distractors:[]`; `$q @answer [@hint] #explanation`. Own screen (`view==='long'`): answers all cycles (`cycleSize`), marks everything at the end, no review rounds; has Sheet, Flip, By Difficulty (5 tiers).

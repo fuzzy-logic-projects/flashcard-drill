@@ -9,7 +9,7 @@ import { addReview, reviewRow, syncHistory, loadHistory, pendingCount } from './
 import { DeleteSets } from './manage.js';
 import { play, SoundSetting } from './sound.js'; // [2026-12-28] sound effects
 import { FlipCard } from './FlipCard.js'; // [2026-12-29]
-import { LearnCard } from './LearnLatest.js'; // [2026-12-29]
+import { LearnSession } from './LearnLatest.js'; // [2026-12-29]
 // [Long Answer + AI] Gemini code lives in gemini.js.
 import { LongAI, KeySettings, AiNote, NoteAI, noteHtml, parseLong, syncKey, forgetKey, KEY_FILE } from './gemini.js';
 import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun, PanelLeft, Maximize2 } from 'lucide-react';
@@ -973,7 +973,7 @@ export default function FlashcardDrillApp() {
     const [writeMode, setWriteMode] = useState(false);
     const [writeInput, setWriteInput] = useState('');
     const [learnIds, setLearnIds] = useState([]);
-    const [learnIndex, setLearnIndex] = useState(0);
+    const [learnDone, setLearnDone] = useState(false);
     const [writeWrongCount, setWriteWrongCount] = useState(0);
     const [writeRevealed, setWriteRevealed] = useState(false);
     const writeInputRef = useRef(null);
@@ -3433,7 +3433,7 @@ export default function FlashcardDrillApp() {
                     dueCards.length,
                     " due"),
                 deckCards.length > 0 && (React.createElement("div", { className: "h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } }, React.createElement("div", { className: "h-full rounded-full transition-all duration-300", style: { width: `${progress(deckCards).part * 100}%`, backgroundColor: blend(COLORS.mustard, COLORS.green, progress(deckCards).part) } })))),
-            React.createElement("button", { onClick: () => { setLearnIds(latestIds); setLearnIndex(0); setView('learn'); }, disabled: latestIds.length === 0, style: { borderColor: COLORS.cardsAccent, color: COLORS.cardsAccent, backgroundColor: COLORS.cardsAccentBg, ...fontStyle }, className: "w-full rounded-xl border-2 py-3.5 font-bold disabled:opacity-50" }, `Learn Latest Cards (${latestIds.length})`),
+            React.createElement("button", { onClick: () => { setLearnIds(latestIds); setLearnDone(false); setView('learn'); }, disabled: latestIds.length === 0, style: { borderColor: COLORS.cardsAccent, color: COLORS.cardsAccent, backgroundColor: COLORS.cardsAccentBg, ...fontStyle }, className: "w-full rounded-xl border-2 py-3.5 font-bold disabled:opacity-50" }, `Learn Latest Cards (${latestIds.length})`),
             phaseSummaryEl,
             primaryCardEl,
             React.createElement("button", { onClick: () => setView('stats'), style: { borderColor: COLORS.accent, color: COLORS.accent, ...fontStyle }, className: "w-full rounded-xl border-2 py-2.5 font-bold" }, "Stats and weak spots"),
@@ -3597,16 +3597,16 @@ export default function FlashcardDrillApp() {
             btn('View as Sheet', () => { setSheetFilterIds(ids); setView('sheet'); }, ids)));
     }
     else if (view === 'learn') {
-        const learnCard = cards.find((c) => c.id === learnIds[learnIndex]);
-        const finishCard = () => {
-            const next = cards.map((c) => { if (c.id !== learnCard.id) return c; const { latest, ...rest } = c; return { ...rest, sr: defaultSr(), updatedAt: Date.now() }; });
+        const learnCards = cards.filter((c) => learnIds.includes(c.id));
+        const finishLearning = () => {
+            const next = cards.map((c) => { if (!learnIds.includes(c.id)) return c; const { latest, ...rest } = c; return { ...rest, sr: defaultSr(), updatedAt: Date.now() }; });
             persistCards(next);
-            triggerAutoBackup({ cards: true, deckId: learnCard.deckId }, undefined, next);
-            setLearnIndex(learnIndex + 1);
+            triggerAutoBackup({ cards: true, deckId: learnCards[0].deckId }, undefined, next);
+            setLearnDone(true);
         };
-        content = learnCard ? (React.createElement("div", { className: "flex flex-col gap-4" },
-            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('deck'), title: `Learn Latest ${learnIndex + 1}/${learnIds.length}` }),
-            React.createElement(LearnCard, { key: learnCard.id, card: learnCard, onDone: finishCard, colors: COLORS, fontStyle, MathText, shuffle, normalize: normalizeAnswer })))
+        content = !learnDone && learnCards.length ? (React.createElement("div", { className: "flex flex-col gap-4" },
+            React.createElement(BackHeader, { colors: COLORS, onBack: () => setView('deck'), title: "Learn Latest Cards" }),
+            React.createElement(LearnSession, { cards: learnCards, onFinish: finishLearning, colors: COLORS, fontStyle, MathText, shuffle, normalize: normalizeAnswer })))
             : (React.createElement(StampScreen, { colors: COLORS, tone: "navy", title: "ALL LEARNT", subtitle: `${learnIds.length} card${learnIds.length !== 1 ? 's' : ''} moved to Due`, buttonLabel: "Back", onContinue: () => setView('deck') }));
     }
     else if (view === 'flip') {

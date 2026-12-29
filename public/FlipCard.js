@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 
 const h = React.createElement;
 
-export function FlipCard({ card, flipped, onFlip, colors, fontStyle, MathText, shuffle }) {
+export function FlipCard({ card, flipped, onFlip, colors, fontStyle, MathText, shuffle, locked }) {
     const wrong = (card.distractors || []).filter(Boolean);
     const [options] = useState(() => (wrong.length ? shuffle([card.correctAnswer, ...wrong]) : []));
     const [showHint, setShowHint] = useState(false);
@@ -53,7 +53,7 @@ export function FlipCard({ card, flipped, onFlip, colors, fontStyle, MathText, s
                 (card.hint || options.length > 0) && row(
                     card.hint && toggle('hint', showHint, setShowHint),
                     options.length > 0 && toggle('options', showOptions, setShowOptions)),
-                tip('Tap the card to see the answer')),
+                !locked && tip('Tap the card to see the answer')),
             face(true,
                 middle(
                     text(card.correctAnswer, 'text-lg font-bold block', { ...fontStyle, color: colors.green }),
