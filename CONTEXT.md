@@ -86,6 +86,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 ## Read aloud (2026-12-30)
 - `public/speak.js`: `Speak({text,color})` speaker button and `VoiceSetting` (Settings). Used on practice (MCQ/Writing), Sheet, FlipCard, Learn Latest and Long cards. Reads the visible side only.
 - Gemini `gemini-3.8-flash-tts` with the saved API key; free tier is reported at about 100 requests/day. Clips cached per voice+text in IndexedDB `flashdrill_tts` (per device, no size cap yet).
-- No key, error or limit: falls back to `speechSynthesis`, with the reason shown under the button.
+- Settings "Read with": AI voice (default) or Device voice (never calls Gemini).
+- In AI mode, no key, error or limit: falls back to `speechSynthesis`, with the reason shown under the button.
 - 8 voices, speed, backup voice stored in `flashdrill_voice` (not synced). LaTeX is only roughly converted to words.
 - Never put `Speak` inside another `<button>`.
