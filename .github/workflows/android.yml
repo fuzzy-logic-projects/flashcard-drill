@@ -1,0 +1,23 @@
+name: Android APK
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and sign
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > android/release.jks
+          VERSION=$((GITHUB_RUN_NUMBER + 1)) sh android/build.sh
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$((GITHUB_RUN_NUMBER + 1))" android/FlashcardDrill.apk --title "Version $((GITHUB_RUN_NUMBER + 1))" --notes "Android app update" --latest
