@@ -91,3 +91,8 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - 8 voices, speed, backup voice stored in `flashdrill_voice` (not synced). LaTeX is only roughly converted to words.
 - Never put `Speak` inside another `<button>`.
 - Speaker sits top right (parent is `relative`). It reads what is visible: question, shown hint, options as "Option A: …", shown explanation (`say`, `lettered`).
+
+## Android app
+- WebView shell (separate source zip) that loads the live site, so web deploys reach it with no rebuild. Native changes need a new APK signed with the same key.
+- `public/native.js`: inside the app only, provides `speechSynthesis` (native TTS) and saves blob downloads. Bridge: `window.AndroidApp` (daily reminder control is in `speak.js`).
+- Sign-in runs in the browser: `/api/auth/login?app=<sha256>` → `flashcarddrill://auth` → `/api/auth/handoff`.

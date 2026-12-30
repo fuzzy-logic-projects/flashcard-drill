@@ -112,6 +112,14 @@ export function Speak({ text, color }) {
         r.note && h('span', { role: 'status', className: 'text-xs text-right rounded px-1', style: { color, maxWidth: '12rem', backdropFilter: 'blur(8px)' } }, r.note));
 }
 
+// Android app only: one daily study notification.
+function Reminder({ box }) {
+    const [t, setT] = useState(() => window.AndroidApp.getReminder());
+    const change = (v) => { setT(v); window.AndroidApp.setReminder(v); };
+    return h('label', { className: 'flex flex-col gap-1 text-sm font-bold' }, 'Daily study reminder (clear to turn off)',
+        h('input', { type: 'time', value: t, onChange: (e) => change(e.target.value), className: 'rounded-lg border-2 px-2 py-2', style: box }));
+}
+
 export function VoiceSetting({ colors }) {
     const [p, setP] = useState(prefs);
     const [list, setList] = useState([]);
@@ -137,5 +145,6 @@ export function VoiceSetting({ colors }) {
         h('button', { type: 'button', className: 'rounded-lg border-2 px-3 py-2 text-sm font-bold', style: box,
             onClick: () => (r.state === 'idle' ? r.play('Hello! This is how I will read your cards.', p) : stop()) },
             r.state === 'loading' ? 'Loading…' : r.state === 'playing' ? 'Stop' : 'Preview'),
-        r.note && h('p', { role: 'status', className: 'text-xs' }, r.note));
+        r.note && h('p', { role: 'status', className: 'text-xs' }, r.note),
+        window.AndroidApp && h(Reminder, { box }));
 }

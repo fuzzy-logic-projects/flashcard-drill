@@ -57,7 +57,26 @@ async function handleLogin(request, env) {
     'Set-Cookie',
     `fd_oauth_state=${state}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`
   );
+  // Android app: Google blocks sign-in inside app web views, so it happens in
+  // the browser and is handed back. `app` is a SHA-256 of a secret only the app knows.
+  const app = url.searchParams.get('app') || '';
+  headers.append('Set-Cookie', `fd_app=${/^[0-9a-f]{64}$/.test(app) ? app : ''}; Path=/; Max-Age=${app ? 600 : 0}; HttpOnly; Secure; SameSite=Lax`);
   return new Response(null, { status: 302, headers });
+}
+
+// GET /api/auth/handoff — the app swaps a one-time code for its session cookie.
+async function handleHandoff(request, env) {
+  const url = new URL(request.url);
+  const key = `handoff:${url.searchParams.get('code')}`;
+  const saved = await env.FLASHDRILL_SESSIONS.get(key, 'json');
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url.searchParams.get('verifier') || ''));
+  const hex = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (!saved || saved.challenge !== hex) return new Response(null, { status: 302, headers: { Location: `${url.origin}/?gdrive=error` } });
+  await env.FLASHDRILL_SESSIONS.delete(key);
+  return new Response(null, { status: 302, headers: {
+    Location: `${url.origin}/?gdrive=connected`,
+    'Set-Cookie': `fd_session=${saved.sessionId}; Path=/; Max-Age=${SESSION_COOKIE_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`,
+  } });
 }
 
 // GET /api/auth/callback — Google redirects here after consent. Exchanges
@@ -107,6 +126,17 @@ async function handleCallback(request, env) {
     `session:${sessionId}`,
     JSON.stringify({ refresh_token: tokens.refresh_token, created_at: Date.now() })
   );
+
+  const challenge = getCookie(request, 'fd_app');
+  if (challenge) {
+    const once = crypto.randomUUID();
+    await env.FLASHDRILL_SESSIONS.put(`handoff:${once}`, JSON.stringify({ sessionId, challenge }), { expirationTtl: 120 });
+    const back = `flashcarddrill://auth?code=${once}`;
+    const page = new Headers({ 'Content-Type': 'text/html; charset=utf-8' });
+    page.append('Set-Cookie', CLEAR_STATE_COOKIE);
+    page.append('Set-Cookie', 'fd_app=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax');
+    return new Response(`<meta name="viewport" content="width=device-width"><p style="text-align:center;margin-top:40vh;font:20px sans-serif"><a href="${back}">Return to Flashcard Drill</a></p><script>location.href='${back}'</script>`, { headers: page });
+  }
 
   const headers = new Headers({ Location: `${url.origin}/?gdrive=connected` });
   headers.append('Set-Cookie', CLEAR_STATE_COOKIE);
@@ -185,6 +215,7 @@ export default {
     const { method } = request;
 
     if (pathname === '/api/auth/login' && method === 'GET') return handleLogin(request, env);
+    if (pathname === '/api/auth/handoff' && method === 'GET') return handleHandoff(request, env);
     if (pathname === '/api/auth/callback' && method === 'GET') return handleCallback(request, env);
     if (pathname === '/api/auth/token' && method === 'GET') return handleToken(request, env);
     if (pathname === '/api/auth/logout' && method === 'POST') return handleLogout(request, env);
