@@ -93,18 +93,23 @@ function useReader() {
     return { ...s, play: (text, p) => { own.current = true; read(text, set, p); } };
 }
 
+// Joins the visible parts of a card into one script, with a pause after each.
+export const say = (...parts) => parts.flat().filter(Boolean).map((s) => String(s).trim()).map((s) => (/[.?!:]$/.test(s) ? s : `${s}.`)).join(' ');
+export const lettered = (options) => options.map((o, i) => `Option ${String.fromCharCode(65 + i)}: ${o}`);
+
+// Sits in the top right corner; the parent must be `relative` and leave room for it.
 export function Speak({ text, color }) {
     const r = useReader();
     const busy = r.state !== 'idle';
-    return h('span', { className: 'flex flex-col items-center gap-1' },
+    return h('span', { className: 'absolute top-2 right-2 z-10 flex flex-col items-end gap-1' },
         h('button', {
             type: 'button', title: r.note || 'Read aloud', 'aria-label': busy ? 'Stop reading' : 'Read aloud',
             onClick: (e) => { e.stopPropagation(); if (busy) stop(); else r.play(text); },
-            className: `w-10 h-10 rounded-full border-2 flex items-center justify-center active:scale-90 ${r.state === 'loading' ? 'animate-pulse' : ''}`,
+            className: `w-7 h-7 rounded-full border flex items-center justify-center active:scale-90 ${r.state === 'loading' ? 'animate-pulse' : ''}`,
             style: { color, borderColor: 'currentColor' },
-        }, h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+        }, h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
             busy ? h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 1 }) : h('path', { d: 'M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14' }))),
-        r.note && h('span', { role: 'status', className: 'text-xs text-center', style: { color } }, r.note));
+        r.note && h('span', { role: 'status', className: 'text-xs text-right rounded px-1', style: { color, maxWidth: '12rem', backdropFilter: 'blur(8px)' } }, r.note));
 }
 
 export function VoiceSetting({ colors }) {

@@ -10,7 +10,7 @@ import { DeleteSets } from './manage.js';
 import { play, SoundSetting } from './sound.js'; // [2026-12-28] sound effects
 import { FlipCard } from './FlipCard.js'; // [2026-12-29]
 import { LearnSession } from './LearnLatest.js'; // [2026-12-29]
-import { Speak, VoiceSetting } from './speak.js'; // [2026-12-30] read aloud
+import { Speak, VoiceSetting, say, lettered } from './speak.js'; // [2026-12-30] read aloud
 // [Long Answer + AI] Gemini code lives in gemini.js.
 import { LongAI, KeySettings, AiNote, NoteAI, noteHtml, parseLong, syncKey, forgetKey, KEY_FILE } from './gemini.js';
 import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun, PanelLeft, Maximize2 } from 'lucide-react';
@@ -3667,7 +3667,7 @@ export default function FlashcardDrillApp() {
                 const c = cards.find((cc) => cc.id === id);
                 if (!c)
                     return null;
-                return (React.createElement("div", { key: id, className: "rounded-xl border-2 px-4 py-3.5 shadow-sm", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
+                return (React.createElement("div", { key: id, className: "relative pr-12 rounded-xl border-2 px-4 py-3.5 shadow-sm", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                     React.createElement("div", { className: "flex items-start gap-2.5" },
                         React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint, backgroundColor: COLORS.neutralBg }, className: "shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" }, i + 1),
                         React.createElement("div", { className: "flex-1 min-w-0" },
@@ -4272,7 +4272,7 @@ export default function FlashcardDrillApp() {
             const cardPhaseNow = cardPhase(currentCard);
             const writingEl = isWritingCard ? (React.createElement("div", { className: "flex flex-col gap-3" },
                 writeRevealed ? (React.createElement("div", { className: "flex flex-col gap-3" },
-                    React.createElement("div", { className: "rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.green, backgroundColor: COLORS.greenBg } },
+                    React.createElement("div", { className: "relative pr-12 rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.green, backgroundColor: COLORS.greenBg } },
                         React.createElement("div", { style: { ...monoStyle, color: COLORS.green }, className: "text-xs uppercase tracking-widest mb-1" }, "Correct answer"),
                         React.createElement(MathText, { text: currentCard.correctAnswer, style: { ...fontStyle, color: COLORS.ink }, className: "text-sm leading-relaxed block" }), React.createElement(Speak, { key: currentCard.correctAnswer, text: currentCard.correctAnswer, color: COLORS.accent })),
                     currentCard.solution && (React.createElement("div", { className: "rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.solution, backgroundColor: COLORS.solutionBg } },
@@ -4303,16 +4303,16 @@ export default function FlashcardDrillApp() {
                     currentCard.hint ? (React.createElement("button", { onClick: () => { hintUsedRef.current = true; setShowHint((h) => !h); }, "aria-label": "Show or hide hint", style: { color: COLORS.mustard }, className: "p-1 rounded-full transition-transform duration-150 active:scale-90" }, showHint ? React.createElement(EyeOff, { size: 20 }) : React.createElement(Eye, { size: 20 }))) : React.createElement("div", { style: { width: 28 } })),
                 React.createElement("div", { className: "w-full h-1.5 rounded-full overflow-hidden", style: { backgroundColor: COLORS.rule } },
                     React.createElement("div", { className: "h-full rounded-full transition-all duration-300", style: { width: `${progress}%`, backgroundColor: COLORS.accent, color: COLORS.onAccent } })),
-                React.createElement("div", { className: "rounded-2xl border-2 px-5 py-7 shadow-sm", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
+                React.createElement("div", { className: "relative rounded-2xl border-2 px-5 pt-12 pb-7 shadow-sm", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                     cardPhaseNow && (React.createElement("span", { style: { ...monoStyle, color: COLORS.cardsAccent, backgroundColor: COLORS.cardsAccentBg }, className: "inline-block text-xs rounded-full px-2 py-0.5 mb-3" }, phaseBadgeLabel(currentCard))),
                     React.createElement(MathText, { text: currentCard.question, style: { ...fontStyle, color: COLORS.ink }, className: "text-base leading-relaxed font-medium block" }),
-                    React.createElement(Speak, { key: currentCard.question, text: currentCard.question, color: COLORS.accent }),
+                    React.createElement(Speak, { key: `q-${currentCard.id}-${showHint}-${showSolutionReveal}`, color: COLORS.accent, text: say(currentCard.question, showHint && currentCard.hint && `Hint: ${currentCard.hint}`, !isWritingCard && !showSolutionReveal ? lettered(currentOptions.map((o) => o.text)) : []) }),
                     showHint && currentCard.hint && (React.createElement("div", { className: "mt-3 rounded-lg border border-dashed px-3 py-2 text-xs", style: { ...fontStyle, borderColor: COLORS.mustard, backgroundColor: COLORS.mustardBg, color: COLORS.mustardText, transform: 'rotate(-0.5deg)' } },
                         React.createElement(MathText, { text: currentCard.hint })))),
                 showSolutionReveal ? (React.createElement("div", { className: "flex flex-col gap-3" },
-                    React.createElement("div", { className: "rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.solution, backgroundColor: COLORS.solutionBg } },
+                    React.createElement("div", { className: "relative pr-12 rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.solution, backgroundColor: COLORS.solutionBg } },
                         React.createElement("div", { style: { ...monoStyle, color: COLORS.solutionText }, className: "text-xs uppercase tracking-widest mb-1" }, "Solution"),
-                        React.createElement(MathText, { text: currentCard.solution, style: { ...fontStyle, color: COLORS.solutionText }, className: "text-sm leading-relaxed block" })),
+                        React.createElement(MathText, { text: currentCard.solution, style: { ...fontStyle, color: COLORS.solutionText }, className: "text-sm leading-relaxed block" }), React.createElement(Speak, { key: `why-${currentCard.id}`, color: COLORS.accent, text: `Explanation: ${currentCard.solution}` })),
                     React.createElement("button", { onClick: continueAfterSolution, style: { backgroundColor: COLORS.accent, color: COLORS.onAccent, ...fontStyle }, className: "w-full rounded-xl py-3 text-white font-bold tracking-wide transition-transform duration-200 active:scale-[0.98]" }, nextButtonLabel()))) : isWritingCard ? writingEl : (React.createElement("div", { className: "flex flex-col gap-3" }, wrongPicks.length > 0 && React.createElement("div", { role: "status", className: "text-sm font-bold", style: { color: COLORS.red } }, "Wrong, try again"), currentOptions.map((opt, i) => {
                     const isWrong = flashWrongIdx === i || wrongPicks.includes(i);
                     const isRight = flashCorrectIdx === i;

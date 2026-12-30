@@ -90,3 +90,4 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - In AI mode, no key, error or limit: falls back to `speechSynthesis`, with the reason shown under the button.
 - 8 voices, speed, backup voice stored in `flashdrill_voice` (not synced). LaTeX is only roughly converted to words.
 - Never put `Speak` inside another `<button>`.
+- Speaker sits top right (parent is `relative`). It reads what is visible: question, shown hint, options as "Option A: …", shown explanation (`say`, `lettered`).

@@ -1,7 +1,7 @@
 // Learn Latest Cards: every newly imported MCQ / Writing card passes through here before it can be due.
 // Each phase runs over ALL cards before the next: 1 judge options, 2 flip, 3 (optional, asked once) type the answer.
 // The reading-time lock is deliberately invisible: never show a countdown. Nothing here touches levels or history.
-import { Speak } from './speak.js';
+import { Speak, say } from './speak.js';
 import React, { useState, useEffect } from 'react';
 import { FlipCard } from './FlipCard.js';
 import { play } from './sound.js';
@@ -30,7 +30,7 @@ function LearnCard({ card, phase, onNext, colors, fontStyle, MathText, shuffle, 
 
     const ink = { ...fontStyle, color: colors.ink };
     const text = (value, className, style) => h(MathText, { text: value, className, style: style || ink });
-    const box = (borderColor, ...c) => h('div', { className: 'rounded-2xl border-2 px-5 py-6 flex flex-col gap-4 min-w-0 text-center', style: { borderColor, backgroundColor: colors.card } }, ...c);
+    const box = (borderColor, ...c) => h('div', { className: `relative rounded-2xl border-2 px-5 pb-6 flex flex-col gap-4 min-w-0 text-center ${c[0] === question ? 'pt-12' : 'pt-6'}`, style: { borderColor, backgroundColor: colors.card } }, ...c);
     const btn = (label, onClick, solid) => h('button', {
         type: 'button', onClick,
         className: 'flex-1 rounded-xl border-2 py-3 px-3 font-bold active:scale-95',
@@ -40,7 +40,7 @@ function LearnCard({ card, phase, onNext, colors, fontStyle, MathText, shuffle, 
     const label = (s) => h('p', { className: 'text-xs tracking-widest uppercase text-center', style: { ...fontStyle, color: colors.inkFaint } }, s);
     const note = (s) => h('p', { className: 'font-bold text-center', style: ink }, s);
     const wrap = (...c) => h('div', { className: 'flex flex-col gap-4 min-w-0' }, ...c);
-    const question = h(React.Fragment, null, text(card.question, 'text-lg leading-relaxed font-medium block'), h(Speak, { key: card.id, text: card.question, color: colors.accent }));
+    const question = h(React.Fragment, null, text(card.question, 'text-lg leading-relaxed font-medium block'), h(Speak, { key: `${card.id}-${step}-${i}-${said}`, color: colors.accent, text: step === 'options' ? say(card.question, `Option ${String.fromCharCode(65 + i)}: ${options[i].text}`, said !== null && options[i].why && `Explanation: ${options[i].why}`) : card.question }));
 
     if (step === 'read' || step === 'ask') {
         return wrap(label('Phase 1 of 3 · Read and judge'), box(colors.rule, question),
