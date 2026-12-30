@@ -5,7 +5,7 @@ const h = React.createElement;
 const PREF = 'flashdrill_voice';
 const MODEL = 'gemini-3.8-flash-tts';
 const VOICES = { Kore: 'firm', Puck: 'upbeat', Charon: 'informative', Aoede: 'breezy', Zephyr: 'bright', Fenrir: 'excitable', Leda: 'youthful', Orus: 'firm' };
-const prefs = () => { const d = { voice: 'Kore', speed: 1, device: '' }; try { return { ...d, ...JSON.parse(localStorage.getItem(PREF)) }; } catch (e) { return d; } };
+const prefs = () => { const d = { engine: 'ai', voice: 'Kore', speed: 1, device: '' }; try { return { ...d, ...JSON.parse(localStorage.getItem(PREF)) }; } catch (e) { return d; } };
 
 const spoken = (s) => String(s || '')
     .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '$1 over $2').replace(/\\sqrt\{([^{}]*)\}/g, 'square root of $1')
@@ -60,8 +60,18 @@ async function read(raw, set, p = prefs()) {
     const mine = turn, text = spoken(raw);
     if (!text) return;
     stopCurrent = () => set('idle', '');
-    set('loading', '');
     const done = () => { if (mine === turn) set('idle'); };
+    const device = (note) => {
+        const s = window.speechSynthesis;
+        if (!s) return set('idle', `${note} This browser has no device voice.`.trim());
+        const u = new SpeechSynthesisUtterance(text);
+        u.voice = s.getVoices().find((v) => v.name === p.device) || null;
+        u.rate = p.speed; u.onend = done; u.onerror = done;
+        set('playing', note && `${note} Using device voice.`);
+        s.speak(u);
+    };
+    if (p.engine === 'device') { set('idle', ''); return device(''); }
+    set('loading', '');
     try {
         const blob = await gemini(text, p.voice);
         if (mine !== turn) return;
@@ -71,13 +81,7 @@ async function read(raw, set, p = prefs()) {
         await audio.play().catch(() => { if (mine === turn) set('idle', 'Ready. Tap again to play.'); });
     } catch (e) {
         if (mine !== turn) return;
-        const s = window.speechSynthesis;
-        if (!s) return set('idle', `${e.message}. This browser has no device voice.`);
-        const u = new SpeechSynthesisUtterance(text);
-        u.voice = s.getVoices().find((v) => v.name === p.device) || null;
-        u.rate = p.speed; u.onend = done; u.onerror = done;
-        set('playing', `${e.message}. Using device voice.`);
-        s.speak(u);
+        device(`${e.message}.`);
     }
 }
 
@@ -121,9 +125,10 @@ export function VoiceSetting({ colors }) {
             options.map(([v, t]) => h('option', { key: v, value: v }, t))));
     return h('div', { className: 'rounded-xl border-2 p-4 flex flex-col gap-3', style: box },
         h('span', { className: 'text-sm font-bold' }, 'Read aloud'),
+        pick('Read with', p.engine, 'engine', [['ai', 'AI voice'], ['device', 'Device voice']]),
         pick('Gemini voice', p.voice, 'voice', Object.entries(VOICES).map(([v, t]) => [v, `${v} (${t})`])),
         pick('Speed', p.speed, 'speed', [0.8, 1, 1.2, 1.5].map((n) => [n, `${n}x`])),
-        pick('Backup device voice', p.device, 'device', [['', 'Default'], ...list.map((v) => [v.name, `${v.name} (${v.lang})`])]),
+        pick('Device voice (also the backup)', p.device, 'device', [['', 'Default'], ...list.map((v) => [v.name, `${v.name} (${v.lang})`])]),
         h('button', { type: 'button', className: 'rounded-lg border-2 px-3 py-2 text-sm font-bold', style: box,
             onClick: () => (r.state === 'idle' ? r.play('Hello! This is how I will read your cards.', p) : stop()) },
             r.state === 'loading' ? 'Loading…' : r.state === 'playing' ? 'Stop' : 'Preview'),
