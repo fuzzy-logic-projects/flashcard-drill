@@ -1,3 +1,4 @@
+import { Speak } from './speak.js';
 import { dayStr } from './day.js';
 import { play } from './sound.js';
 import { Stats, logReview } from './stats.js';
@@ -134,7 +135,7 @@ export function LongAI({ deck, cards, cycleSize, colors: C, BackHeader, MathText
             const answer = run.answers[card.id] || '';
             const next = () => { const state = { ...run, i: run.i + 1 }; setRun(state); setHint(false); if (state.i >= total) markAll(state); };
             return screen(`Cycle ${Math.floor(run.i / size) + 1} of ${Math.ceil(total / size)} · ${run.i + 1}/${total}`, leave,
-                block('Question', card.question),
+                block('Question', card.question), h(Speak, { key: card.id, text: card.question, color: C.accent }),
                 card.hint && (hint ? block('Hint', card.hint) : u.btn('Show hint', () => { setHint(true); setRun({ ...run, hints: { ...run.hints, [card.id]: true } }); }, false, true)),
                 h('textarea', { key: card.id, value: answer, onChange: (e) => setRun({ ...run, answers: { ...run.answers, [card.id]: e.target.value } }), rows: 8, placeholder: 'Write your answer', className: 'w-full rounded-xl border-2 p-3 text-sm', style: u.box }),
                 u.btn(run.i + 1 === total ? 'Finish and mark' : answer.trim() ? 'Next' : 'Skip (0%)', next));
@@ -154,12 +155,12 @@ export function LongAI({ deck, cards, cycleSize, colors: C, BackHeader, MathText
     const back = () => setPage(page.from || { name: 'home' });
     if (page.name === 'stats') return screen(`${deck.name} · Long stats`, back, h(Stats, { cards, name: `${deck.name} Long`, deckId: deck.id, mode: 'long', history, colors: C, MathText, onPractice: (weak) => start(weak, false) }));
     if (page.name === 'sheet') return screen('Sheet', back, page.list.map((c, i) => h('div', { key: c.id, className: 'flex flex-col gap-2 border-t-2 pt-3', style: { borderColor: C.rule } },
-        block(`Question ${i + 1}`, c.question), block('Answer', c.correctAnswer), c.hint && block('Hint', c.hint), block('Explanation', c.solution))));
+        block(`Question ${i + 1}`, c.question), h(Speak, { text: c.question, color: C.accent }), block('Answer', c.correctAnswer), c.hint && block('Hint', c.hint), block('Explanation', c.solution))));
     if (page.name === 'flip') {
         const c = page.list[flip.i], go = (d) => setFlip({ i: flip.i + d, open: false });
         return screen(`Flip ${flip.i + 1}/${page.list.length}`, back,
             h('button', { onClick: () => setFlip({ ...flip, open: !flip.open }), className: 'w-full min-h-[40vh] rounded-2xl border-2 p-5 text-left', style: u.box },
-                h(MathText, { text: flip.open ? `${c.correctAnswer}\n\n${c.solution || ''}` : c.question, className: 'whitespace-pre-wrap block' })),
+                h(MathText, { text: flip.open ? `${c.correctAnswer}\n\n${c.solution || ''}` : c.question, className: 'whitespace-pre-wrap block' })), h(Speak, { key: `${flip.open}-${c.id}`, text: flip.open ? c.correctAnswer : c.question, color: C.accent }),
             u.note('Tap the card to flip it.'),
             h('div', { className: 'flex gap-2' }, u.btn('Previous', () => go(-1), flip.i === 0, true), u.btn('Next', () => go(1), flip.i === page.list.length - 1)));
     }

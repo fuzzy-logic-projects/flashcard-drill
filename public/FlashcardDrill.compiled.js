@@ -10,6 +10,7 @@ import { DeleteSets } from './manage.js';
 import { play, SoundSetting } from './sound.js'; // [2026-12-28] sound effects
 import { FlipCard } from './FlipCard.js'; // [2026-12-29]
 import { LearnSession } from './LearnLatest.js'; // [2026-12-29]
+import { Speak, VoiceSetting } from './speak.js'; // [2026-12-30] read aloud
 // [Long Answer + AI] Gemini code lives in gemini.js.
 import { LongAI, KeySettings, AiNote, NoteAI, noteHtml, parseLong, syncKey, forgetKey, KEY_FILE } from './gemini.js';
 import { Eye, EyeOff, Upload, Settings as SettingsIcon, ChevronLeft, Trash2, Plus, Search, Layers, FileText, Cloud, Download, RefreshCw, LogOut, Check, AlertTriangle, HardDriveDownload, Pencil, Brain, BookOpen, Clipboard, Home as HomeIcon, Moon, Sun, PanelLeft, Maximize2 } from 'lucide-react';
@@ -3671,6 +3672,7 @@ export default function FlashcardDrillApp() {
                         React.createElement("span", { style: { ...monoStyle, color: COLORS.inkFaint, backgroundColor: COLORS.neutralBg }, className: "shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" }, i + 1),
                         React.createElement("div", { className: "flex-1 min-w-0" },
                             React.createElement(MathText, { text: c.question, style: { ...fontStyle, color: COLORS.ink }, className: "text-sm font-medium block" }),
+                            React.createElement(Speak, { key: c.question, text: c.question, color: COLORS.accent }),
                             React.createElement(MathText, { text: c.correctAnswer, style: { ...fontStyle, color: COLORS.green }, className: "text-sm font-bold mt-1 block" }),
                             c.hint && (React.createElement("div", { style: { ...fontStyle, color: COLORS.mustard }, className: "text-xs mt-1 italic" },
                                 "Hint: ",
@@ -3789,6 +3791,7 @@ export default function FlashcardDrillApp() {
             React.createElement(BackHeader, { colors: COLORS, onBack: () => { setView('home'); setConfirmReset(false); setConfirmSignOut(false); }, title: "Settings" }),
 // [Long Answer + AI] API key box and instructions.
             React.createElement(DayStart, { colors: COLORS, onChange: () => triggerAutoBackup({ settings: true }) }), // [2026-12-27]
+            React.createElement(VoiceSetting, { colors: COLORS }),
             React.createElement(SoundSetting, { colors: COLORS }),
             React.createElement(KeySettings, { colors: COLORS, sync: () => syncGeminiKey() }),
             React.createElement("div", { className: "rounded-xl border-2 p-4", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
@@ -4271,7 +4274,7 @@ export default function FlashcardDrillApp() {
                 writeRevealed ? (React.createElement("div", { className: "flex flex-col gap-3" },
                     React.createElement("div", { className: "rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.green, backgroundColor: COLORS.greenBg } },
                         React.createElement("div", { style: { ...monoStyle, color: COLORS.green }, className: "text-xs uppercase tracking-widest mb-1" }, "Correct answer"),
-                        React.createElement(MathText, { text: currentCard.correctAnswer, style: { ...fontStyle, color: COLORS.ink }, className: "text-sm leading-relaxed block" })),
+                        React.createElement(MathText, { text: currentCard.correctAnswer, style: { ...fontStyle, color: COLORS.ink }, className: "text-sm leading-relaxed block" }), React.createElement(Speak, { key: currentCard.correctAnswer, text: currentCard.correctAnswer, color: COLORS.accent })),
                     currentCard.solution && (React.createElement("div", { className: "rounded-xl border-2 px-4 py-3 shadow-sm", style: { borderColor: COLORS.solution, backgroundColor: COLORS.solutionBg } },
                         React.createElement("div", { style: { ...monoStyle, color: COLORS.solutionText }, className: "text-xs uppercase tracking-widest mb-1" }, "Solution"),
                         React.createElement(MathText, { text: currentCard.solution, style: { ...fontStyle, color: COLORS.solutionText }, className: "text-sm leading-relaxed block" }))),
@@ -4303,6 +4306,7 @@ export default function FlashcardDrillApp() {
                 React.createElement("div", { className: "rounded-2xl border-2 px-5 py-7 shadow-sm", style: { borderColor: COLORS.rule, backgroundColor: COLORS.card } },
                     cardPhaseNow && (React.createElement("span", { style: { ...monoStyle, color: COLORS.cardsAccent, backgroundColor: COLORS.cardsAccentBg }, className: "inline-block text-xs rounded-full px-2 py-0.5 mb-3" }, phaseBadgeLabel(currentCard))),
                     React.createElement(MathText, { text: currentCard.question, style: { ...fontStyle, color: COLORS.ink }, className: "text-base leading-relaxed font-medium block" }),
+                    React.createElement(Speak, { key: currentCard.question, text: currentCard.question, color: COLORS.accent }),
                     showHint && currentCard.hint && (React.createElement("div", { className: "mt-3 rounded-lg border border-dashed px-3 py-2 text-xs", style: { ...fontStyle, borderColor: COLORS.mustard, backgroundColor: COLORS.mustardBg, color: COLORS.mustardText, transform: 'rotate(-0.5deg)' } },
                         React.createElement(MathText, { text: currentCard.hint })))),
                 showSolutionReveal ? (React.createElement("div", { className: "flex flex-col gap-3" },

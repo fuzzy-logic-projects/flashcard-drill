@@ -1,6 +1,7 @@
 // Flip Through card: 3D flip, Hint + Options on the front, Explanation on the back.
 // Give it a new `key` per card so every card starts face up with everything closed.
 import React, { useState } from 'react';
+import { Speak } from './speak.js';
 
 const h = React.createElement;
 
@@ -46,6 +47,7 @@ export function FlipCard({ card, flipped, onFlip, colors, fontStyle, MathText, s
             face(false,
                 middle(
                     text(card.question, 'text-lg leading-relaxed font-medium block'),
+                    !flipped && h(Speak, { text: card.question, color: colors.accent }),
                     showHint && text(card.hint, 'text-sm italic block', { ...fontStyle, color: colors.mustardText }),
                     showOptions && h('ul', { className: 'flex flex-col gap-2 text-left' }, options.map((o, i) =>
                         h('li', { key: i, className: 'rounded-lg border px-3 py-2 min-w-0', style: { borderColor: colors.rule } },
@@ -57,6 +59,7 @@ export function FlipCard({ card, flipped, onFlip, colors, fontStyle, MathText, s
             face(true,
                 middle(
                     text(card.correctAnswer, 'text-lg font-bold block', { ...fontStyle, color: colors.green }),
+                    flipped && h(Speak, { text: card.correctAnswer, color: colors.accent }),
                     showWhy && text(card.solution, 'text-sm leading-relaxed block', { ...fontStyle, color: colors.solutionText })),
                 card.solution && row(toggle('explanation', showWhy, setShowWhy)),
                 tip('Tap the card to see the question'))));
