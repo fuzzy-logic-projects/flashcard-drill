@@ -71,8 +71,8 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - Files: `decks.json`, `settings.json`, `deck-{id}-cards.json`, `deck-{id}-notes.json`; upload only the changed `scope`. Practice uploads on exit.
 - Merge: decks by category+name; cards by mode+question; rich notes by id, other notes by title; newest `updatedAt` wins.
 - `decks.json`: merge with Drive before writing; `deletedDeckIds` tombstones deletions. Deletions don't auto-backup.
+- Live sync (2027-01-01, `public/sync.js`): runs 2s after a change, on focus/leave/reconnect and every 30s. Merges by id (newest wins); deletions are tombstones in `sync-deleted.json`; per-device state in `flashdrill:v2:sync`. Remote changes apply only on list screens, never mid-practice or while editing. Scoped `driveBackupNow` uploads are no-ops (except settings).
 - Sign-in: auto restore/merge; asks only when both sides have unique decks. Sign-out backs up, then wipes local data.
-- Auto restore on manual reload (2027-01-01): only if signed in and online. Runs `syncAfterSignIn(token, true)` (merge, newest `updatedAt` wins; decks deleted here stay deleted) behind a blocking overlay with Skip, so answers can't be overwritten mid-merge. First open / in-app navigation don't trigger it. Limit: cards deleted on one device can return from another.
 - All token requests go through `requestDriveToken` (shared mutex, timeout); pass a fresh token explicitly, not from state.
 
 ## UI and traps

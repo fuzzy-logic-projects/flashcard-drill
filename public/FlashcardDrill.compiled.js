@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import katex from 'katex';
 import { dayStr, progress, blend, DayStart, getDayStart, applyDayStart } from './day.js'; // [2026-12-27]
+import { syncOnce } from './sync.js'; // [2027-01-01]
 import NoteEditor, { ImmersiveView } from './NoteEditor.js';
 import { marked } from 'marked';
 // [2026-12-28] Stats dashboard and bulk delete.
@@ -863,9 +864,9 @@ export default function FlashcardDrillApp() {
     const pendingTokenRequestRef = useRef(null);
     const restoreFileInputRef = useRef(null);
     const silentSignInAttemptedRef = useRef(false);
-    // [2027-01-01] auto restore on manual reload: overlay flag + "Skip" flag
-    const [autoRestoring, setAutoRestoring] = useState(false);
-    const skipRestoreRef = useRef(false);
+    // [2027-01-01] Keep-style sync (see sync.js)
+    const [syncReady, setSyncReady] = useState(false);
+    const syncRef = useRef({ running: null, stopped: false, live: null });
     const skipNextHistoryPushRef = useRef(false); // true while applying a popstate — avoids re-pushing the entry we just popped
     const practiceDirtyRef = useRef(false); // true once any card is answered this practice session
     const hintUsedRef = useRef(false);
@@ -1248,6 +1249,93 @@ export default function FlashcardDrillApp() {
     // persistence" in CONTEXT.md.
     // driveConfigured: false only if /api/auth/token has come back 404, meaning
     // the Functions aren't deployed on this host yet.
+    async function syncToken() {
+        try {
+            const c = JSON.parse((await window.storage.get(DRIVE_TOKEN_CACHE_KEY, false)).value);
+            if (c.expiresAt - 120000 > Date.now())
+                return c.token;
+        }
+        catch (e) { }
+        return getDriveAccessToken();
+    }
+    // runSync: one sync at a time; a call during a run queues one more.
+    function runSync() {
+        const box = syncRef.current;
+        if (box.running) {
+            box.again = true;
+            return box.running;
+        }
+        box.running = (async () => {
+            try {
+                do {
+                    box.again = false;
+                    const token = await syncToken();
+                    if (!token || box.stopped)
+                        break;
+                    await syncOnce({
+                        load: async () => { try {
+                            return JSON.parse((await window.storage.get('flashdrill:v2:sync', false)).value);
+                        }
+                        catch (e) {
+                            return {};
+                        } },
+                        save: (st) => window.storage.set('flashdrill:v2:sync', JSON.stringify(st), false),
+                        list: () => driveListAppFiles(token),
+                        get: (id) => driveFetchJson(token, id),
+                        put: (name, data) => driveUploadNamedFile(token, name, data),
+                        remove: (name, id) => driveDeleteNamedFile(token, name, id),
+                        read: () => box.live,
+                        canApply: () => box.live.canApply,
+                        stopped: () => box.stopped,
+                        apply: (d, c, n) => { box.live = { ...box.live, decks: d, cards: c, notes: n }; persistDecks(d); persistCards(c); persistNotes(n); },
+                        settings: (x) => { if (x) {
+                            applyDayStart(x.dayStart);
+                            if (x.cycleSize) {
+                                persistSettings(x.cycleSize);
+                                setCycleSizeDraft(String(x.cycleSize));
+                            }
+                        } },
+                    });
+                } while (box.again && !box.stopped);
+            }
+            catch (e) { } // offline or Drive error: the next tick retries
+            box.running = null;
+        })();
+        return box.running;
+    }
+    // Refreshed every render, so a running sync always merges with the latest data.
+    syncRef.current.live = { decks, cards, notes, deletedDecks: deletedDeckIdsRef.current,
+        canApply: ['home', 'deck', 'deckChoice', 'notes', 'settings', 'backup', 'sheet'].includes(view) && !signInSyncPrompt && !pendingRestore };
+    syncRef.current.run = runSync;
+    const syncOn = syncReady && googleSignedIn && !signInSyncPrompt;
+    // shortly after any change or screen switch
+    useEffect(() => {
+        if (!syncOn)
+            return;
+        syncRef.current.stopped = false;
+        const t = setTimeout(() => syncRef.current.run(), 2000);
+        return () => clearTimeout(t);
+    }, [syncOn, decks, cards, notes, view]);
+    // on open, on return to the app, on reconnect, and every 30s while visible
+    useEffect(() => {
+        if (!syncOn)
+            return;
+        const go = () => { if (document.visibilityState === 'visible')
+            syncRef.current.run(); };
+        go();
+        const t = setInterval(go, 30000);
+        // also runs when leaving the app, to push the last change
+        const flip = () => syncRef.current.run();
+        window.addEventListener('focus', go);
+        window.addEventListener('online', go);
+        document.addEventListener('visibilitychange', flip);
+        return () => {
+            clearInterval(t);
+            window.removeEventListener('focus', go);
+            window.removeEventListener('online', go);
+            document.removeEventListener('visibilitychange', flip);
+        };
+    }, [syncOn]);
     function driveConfigured() {
         return !driveBackendMissing;
     }
@@ -1352,7 +1440,7 @@ export default function FlashcardDrillApp() {
                 try {
                     // Best-effort only — sign-out must never hang waiting on Drive.
                     await Promise.race([
-                        driveBackupNow(true, { full: true }),
+                        runSync(), // [2027-01-01] merge, don't overwrite
                         new Promise((resolve) => setTimeout(resolve, 10000)),
                     ]);
                 }
@@ -1369,6 +1457,7 @@ export default function FlashcardDrillApp() {
             // if the wipe only partly succeeds, checkServerSession still won't reuse the
             // old session on the next load.
             await persistBackupMeta({ driveSignedOutByUser: true });
+            syncRef.current.stopped = true; // before the wipe, so it never counts as deleting
             // Wipe every key this app has written to localStorage (private scope only —
             // window.storage is never called with shared:true elsewhere in this app).
             try {
@@ -1639,6 +1728,8 @@ export default function FlashcardDrillApp() {
         return merged;
     }
     async function driveBackupNow(silent, scope, overrideDecks, overrideCards, overrideNotes, overrideSettings, overrideToken) {
+        if (!scope.full && !scope.settings)
+            return; // [2027-01-01] sync.js handles these
         if (!silent)
             setDriveNotice(null);
         setDriveBusy(true);
@@ -1789,9 +1880,7 @@ export default function FlashcardDrillApp() {
     // recorded for it (or it's a deck this device has never seen) — see "Restore /
     // merge logic" in CONTEXT.md. This full comparison only runs here (sign-in /
     // explicit restore), never on every edit.
-    // isReload=true (auto restore): decks deleted on this device stay deleted.
-    // Returns false if Drive couldn't be read.
-    async function syncAfterSignIn(token, isReload) {
+    async function syncAfterSignIn(token) {
         try {
             await syncGeminiKey(token); // [AI key] restore it on a new device
             const filesByName = await driveListAppFiles(token);
@@ -1799,19 +1888,15 @@ export default function FlashcardDrillApp() {
             const decksFile = filesByName.get(DRIVE_DECKS_FILENAME);
             if (!decksFile)
                 return; // nothing backed up yet, in either format — nothing to sync
-            let driveDecks = await driveFetchJson(token, decksFile.id);
+            const driveDecks = await driveFetchJson(token, decksFile.id);
             if (!Array.isArray(driveDecks))
                 return;
-            if (isReload)
-                driveDecks = driveDecks.filter((d) => !deletedDeckIdsRef.current.includes(d.id));
             const settingsFile = filesByName.get(DRIVE_SETTINGS_FILENAME);
             const driveSettings = settingsFile ? await driveFetchJson(token, settingsFile.id) : null;
             applyDayStart(driveSettings && driveSettings.dayStart); // [2026-12-27]
             if (decks.length === 0) {
                 // Nothing local yet — full restore, one deck's files at a time.
                 const perDeck = await Promise.all(driveDecks.map(async (d) => ({ deckId: d.id, ...(await driveFetchDeckCardsNotes(token, d.id, filesByName)) })));
-                if (skipRestoreRef.current)
-                    return;
                 persistDecks(driveDecks);
                 persistCards(perDeck.flatMap((p) => p.cards));
                 persistNotes(perDeck.flatMap((p) => p.notes));
@@ -1849,8 +1934,6 @@ export default function FlashcardDrillApp() {
                     settings: driveSettings || { cycleSize },
                     exportedAt: decksFile.modifiedTime,
                 };
-                if (skipRestoreRef.current)
-                    return;
                 setSignInSyncPrompt({ drivePayload, filesByName });
                 setView('backup');
                 return;
@@ -1875,8 +1958,6 @@ export default function FlashcardDrillApp() {
                     notesModifiedTime: notesFile ? notesFile.modifiedTime : (meta && meta.notesModifiedTime),
                 };
             }));
-            if (skipRestoreRef.current)
-                return;
             const merged = mergeBackups(decks, cards, notes, driveDecks, perDeck.flatMap((p) => p.cards), perDeck.flatMap((p) => p.notes));
             persistDecks(merged.decks);
             persistCards(merged.cards);
@@ -1895,7 +1976,6 @@ export default function FlashcardDrillApp() {
         }
         catch (e) {
             // Sign-in itself still succeeded even if this sync step failed silently.
-            return false;
         }
     }
     function applySignInRewrite() {
@@ -2054,6 +2134,7 @@ export default function FlashcardDrillApp() {
                     persistBackupMeta({ driveSignedOutByUser: false, hasSignedInBefore: true });
                     await captureGoogleEmailIfMissing(token.access_token);
                     await syncAfterSignIn(token.access_token);
+                    setSyncReady(true);
                     setDriveNotice((prev) => prev || { tone: 'success', text: 'Signed in.' });
                 }
                 else {
@@ -2061,16 +2142,7 @@ export default function FlashcardDrillApp() {
                 }
                 return;
             }
-            // [2027-01-01] manual reload while signed in: restore latest activity from Drive
-            const nav = performance.getEntriesByType('navigation')[0];
-            if (nav && nav.type === 'reload' && hasSignedInBefore && !driveSignedOutByUser && navigator.onLine) {
-                setAutoRestoring(true);
-                const token = await checkServerSession();
-                if (token && !skipRestoreRef.current && (await syncAfterSignIn(token, true)) === false)
-                    setDriveNotice({ tone: 'error', text: 'Auto restore failed. Reload to try again.' });
-                setAutoRestoring(false);
-                return;
-            }
+            setSyncReady(true);
             const reused = await tryReuseCachedDriveToken();
             if (!reused)
                 checkServerSession();
@@ -4432,9 +4504,6 @@ export default function FlashcardDrillApp() {
             mobileHeaderEl,
             React.createElement("div", { className: stagePanelClass, style: stagePanelStyle }, content || fallbackEl))));
     return (React.createElement("div", { style: { backgroundColor: COLORS.rule }, className: "w-full min-h-screen flex justify-center md:items-start md:py-10 lg:justify-start lg:items-stretch lg:py-0" },
-        autoRestoring && (React.createElement("div", { role: "status", className: "fixed inset-0 z-50 flex flex-col items-center justify-center gap-4", style: { backgroundColor: COLORS.paper, color: COLORS.ink } },
-            React.createElement("div", { className: "text-sm font-bold" }, "Restoring your latest cards\u2026"),
-            React.createElement("button", { onClick: () => { skipRestoreRef.current = true; setAutoRestoring(false); }, className: "rounded-lg border-2 px-4 py-2 text-sm font-bold", style: { borderColor: COLORS.rule, color: COLORS.ink } }, "Skip"))),
         React.createElement("style", null, `
         @import url('https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Space+Mono:wght@400;700&display=swap');
         :root { --fd-rule: ${COLORS.rule}; color-scheme: ${darkMode ? 'dark' : 'light'}; }
