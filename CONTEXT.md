@@ -25,7 +25,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - Levels: `LEVEL_DAYS=[1,2,4,7,15,30,60]`; over 7 clamps. incorrect −1 (not at top), weak same, good +1, strong +2 if new level <60d else +1. Non-miss at top leaves phase. Writing `mcq` phase tops at L5.
 - Only Review Due saves progress; a miss applies once per session. Race, Practice All, by Difficulty, Flip, Sheet, Learned are read-only.
 - MCQ tier: answer time vs 0.4s/word. Writing: try 1/2/3/fail = strong/good/weak/incorrect; ignores case, extra spaces, one trailing punctuation.
-- Sessions split into `cycleSize` cycles; MCQ misses trigger review rounds.
+- Sessions split into `cycleSize` cycles; misses are flagged and reviewed once after the last cycle (see Flagged review).
 - Think Time resets MCQ cards only, skips learned.
 - Import syntax (both modes): `$question`, `@answer`, three `@wrong`, optional `@hint`, `#` lines: 0, 1 (answer → `solution`) or 4 (+ one per wrong option, in order → `distractorSolutions[3]`); an unprefixed line continues the `#` above. A picked wrong option shows its explanation (not in Race). Long cards unchanged. Replace affects same mode only.
 
@@ -47,6 +47,11 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - `public/LearnLatest.js` (`view==='learn'`, `LearnSession`): each phase covers ALL cards before the next. (1) judge each option with explanations; (2) FlipCard; (3) typing, asked once, optional.
 - Phases 1 and 2 lock for 0.4s/word of the question (min 2s). The lock is invisible: never show a countdown.
 - All cards lose `latest` together at the end of the session (`sr=defaultSr()`, due today); leaving early restarts from phase 1. No history or level changes.
+
+## Flagged review (2026-12-31)
+- Replaces the quiz-style review rounds: `phase==='flagged'` renders `LearnSession` on the flagged cards (judge options, flip, optional typing), then the session summary.
+- Applies to every session that flags cards (Review Due MCQ/Writing, Practice All, Difficulty, Learned). Not Race or Long.
+- No scheduling, history or result changes (the miss was already recorded). Cards without wrong options skip phase 1.
 
 ## Gemini (`public/gemini.js`)
 - Long cards: `mode:'long'`, `distractors:[]`; `$q @answer [@hint] #explanation`. Own screen (`view==='long'`): answers all cycles (`cycleSize`), marks everything at the end, no review rounds; has Sheet, Flip, By Difficulty (5 tiers).

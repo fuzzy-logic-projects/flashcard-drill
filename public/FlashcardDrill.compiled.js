@@ -975,6 +975,7 @@ export default function FlashcardDrillApp() {
     const [writeInput, setWriteInput] = useState('');
     const [learnIds, setLearnIds] = useState([]);
     const [learnDone, setLearnDone] = useState(false);
+    const [flaggedIds, setFlaggedIds] = useState([]);
     const [writeWrongCount, setWriteWrongCount] = useState(0);
     const [writeRevealed, setWriteRevealed] = useState(false);
     const writeInputRef = useRef(null);
@@ -2236,7 +2237,9 @@ export default function FlashcardDrillApp() {
     }
     function startReviewRound() {
         flushPracticeBackupIfNeeded();
-        startRound(Array.from(missedSet), roundNumber + 1, sessionOrder);
+        // [2026-12-31] flagged cards are reviewed the Learn Latest way, once, then the summary.
+        setFlaggedIds(orderPool(Array.from(missedSet), sessionOrder, cards));
+        setPhase('flagged');
     }
     // ===== FUNCTIONS: FLASHCARDS RACE ENGINE (search: FUNCTIONS: FLASHCARDS RACE ENGINE) =====
     // Everything in this block is ephemeral by design — a Race never reads or writes
@@ -4332,7 +4335,12 @@ export default function FlashcardDrillApp() {
             content = (React.createElement(StampScreen, { colors: COLORS, tone: "navy", title: `CYCLE ${String(cycleIndex + 1).padStart(2, '0')} CLEARED`, subtitle: missedSet.size > 0 ? `${missedSet.size} flagged for review so far` : 'clean run so far', buttonLabel: `Continue to Cycle ${cycleIndex + 2}`, onContinue: continueToNextCycle }));
         }
         else if (phase === 'roundComplete') {
-            content = (React.createElement(StampScreen, { colors: COLORS, tone: "mustard", title: `ROUND ${roundNumber} COMPLETE`, subtitle: `${missedSet.size} card${missedSet.size !== 1 ? 's' : ''} flagged for review`, buttonLabel: "Start Review Round", onContinue: startReviewRound }));
+            content = (React.createElement(StampScreen, { colors: COLORS, tone: "mustard", title: `ROUND ${roundNumber} COMPLETE`, subtitle: `${missedSet.size} card${missedSet.size !== 1 ? 's' : ''} flagged for review`, buttonLabel: "Start Review", onContinue: startReviewRound }));
+        }
+        else if (phase === 'flagged') {
+            content = (React.createElement("div", { className: "flex flex-col gap-4" },
+                React.createElement(BackHeader, { colors: COLORS, onBack: exitPractice, title: "Review Flagged Cards" }),
+                React.createElement(LearnSession, { cards: flaggedIds.map((id) => cards.find((c) => c.id === id)).filter(Boolean), onFinish: () => setPhase('allClear'), colors: COLORS, fontStyle, MathText, shuffle, normalize: normalizeAnswer })));
         }
         else if (phase === 'allClear') {
             // [2026-12-22] Banner for Writing-Mode cards that changed phase this session.
@@ -4372,7 +4380,7 @@ export default function FlashcardDrillApp() {
             React.createElement("button", { onClick: goHome, style: { ...fontStyle, color: !isSettingsFamily ? COLORS.onAccent : COLORS.navInk, backgroundColor: !isSettingsFamily ? COLORS.accent : 'transparent' }, className: "w-full text-left rounded-lg px-3 py-2.5 font-bold text-sm flex items-center gap-2.5" }, React.createElement(HomeIcon, { size: 16 }), "Home"),
             React.createElement("button", { onClick: () => setView('settings'), style: { ...fontStyle, color: isSettingsFamily ? COLORS.onAccent : COLORS.navInk, backgroundColor: isSettingsFamily ? COLORS.accent : 'transparent' }, className: "w-full text-left rounded-lg px-3 py-2.5 font-bold text-sm flex items-center gap-2.5" }, React.createElement(SettingsIcon, { size: 16 }), "Settings"),
             React.createElement("button", { onClick: () => setView('newDeck'), style: { borderColor: COLORS.rule, color: COLORS.navInk, ...fontStyle }, className: "w-full text-left rounded-lg px-3 py-2.5 font-bold text-sm flex items-center gap-2.5 border-2 mt-1" }, React.createElement(Plus, { size: 16 }), "New Deck")),
-        (view === 'practice' && roundNumber > 1) ? (React.createElement("div", { className: "rounded-lg px-3 py-2", style: { backgroundColor: COLORS.mustardBg } }, React.createElement("span", { style: { ...monoStyle, color: COLORS.mustardText }, className: "text-xs font-bold" }, `In session \u00B7 Round ${roundNumber}`))) : null,
+        (view === 'practice' && phase === 'flagged') ? (React.createElement("div", { className: "rounded-lg px-3 py-2", style: { backgroundColor: COLORS.mustardBg } }, React.createElement("span", { style: { ...monoStyle, color: COLORS.mustardText }, className: "text-xs font-bold" }, "In session \u00B7 Flagged review"))) : null,
         React.createElement("div", { className: "flex-1" }),
         React.createElement("div", { className: "grid grid-cols-2 gap-2" },
             React.createElement("div", { className: "rounded-lg px-2.5 py-2", style: { backgroundColor: COLORS.neutralBg } }, React.createElement("div", { style: { ...monoStyle, color: COLORS.inkFaint }, className: "text-xs uppercase tracking-wide" }, "Decks"), React.createElement("div", { style: { ...fontStyle, color: COLORS.ink }, className: "text-base font-bold" }, decks.length)),

@@ -1,5 +1,6 @@
 // Learn Latest Cards: every newly imported MCQ / Writing card passes through here before it can be due.
 // Each phase runs over ALL cards before the next: 1 judge options, 2 flip, 3 (optional, asked once) type the answer.
+// Also used for the flagged-card review at the end of a practice session.
 // The reading-time lock is deliberately invisible: never show a countdown. Nothing here touches levels or history.
 import { Speak, say } from './speak.js';
 import React, { useState, useEffect } from 'react';
@@ -97,12 +98,15 @@ function LearnCard({ card, phase, onNext, colors, fontStyle, MathText, shuffle, 
 
 export function LearnSession({ cards, onFinish, ...ui }) {
     const [list] = useState(() => cards); // fixed for the whole session
-    const [phase, setPhase] = useState(1);
+    // Phase 1 needs wrong options to judge; cards without any (old Writing cards) start at phase 2.
+    const [judged] = useState(() => cards.filter((c) => (c.distractors || []).some(Boolean)));
+    const [phase, setPhase] = useState(judged.length ? 1 : 2);
+    const deck = phase === 1 ? judged : list;
     const [i, setI] = useState(0);
     const [asking, setAsking] = useState(false);
     const { colors, fontStyle } = ui;
     const next = () => {
-        if (i + 1 < list.length) setI(i + 1);
+        if (i + 1 < deck.length) setI(i + 1);
         else if (phase === 1) { setPhase(2); setI(0); }
         else if (phase === 2) setAsking(true);
         else onFinish();
@@ -118,6 +122,6 @@ export function LearnSession({ cards, onFinish, ...ui }) {
             h('div', { className: 'flex gap-3' }, btn('Skip', onFinish), btn('Yes', () => { setAsking(false); setPhase(3); setI(0); }, true)));
     }
     return h('div', { className: 'flex flex-col gap-3 min-w-0' },
-        h('p', { className: 'text-xs text-center', style: { ...fontStyle, color: colors.inkFaint } }, `Card ${i + 1} of ${list.length}`),
-        h(LearnCard, { key: `${phase}-${list[i].id}`, card: list[i], phase, onNext: next, ...ui }));
+        h('p', { className: 'text-xs text-center', style: { ...fontStyle, color: colors.inkFaint } }, `Card ${i + 1} of ${deck.length}`),
+        h(LearnCard, { key: `${phase}-${deck[i].id}`, card: deck[i], phase, onNext: next, ...ui }));
 }
