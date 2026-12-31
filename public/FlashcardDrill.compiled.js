@@ -863,6 +863,9 @@ export default function FlashcardDrillApp() {
     const pendingTokenRequestRef = useRef(null);
     const restoreFileInputRef = useRef(null);
     const silentSignInAttemptedRef = useRef(false);
+    // [2027-01-01] auto restore on manual reload: overlay flag + "Skip" flag
+    const [autoRestoring, setAutoRestoring] = useState(false);
+    const skipRestoreRef = useRef(false);
     const skipNextHistoryPushRef = useRef(false); // true while applying a popstate — avoids re-pushing the entry we just popped
     const practiceDirtyRef = useRef(false); // true once any card is answered this practice session
     const hintUsedRef = useRef(false);
@@ -1786,7 +1789,9 @@ export default function FlashcardDrillApp() {
     // recorded for it (or it's a deck this device has never seen) — see "Restore /
     // merge logic" in CONTEXT.md. This full comparison only runs here (sign-in /
     // explicit restore), never on every edit.
-    async function syncAfterSignIn(token) {
+    // isReload=true (auto restore): decks deleted on this device stay deleted.
+    // Returns false if Drive couldn't be read.
+    async function syncAfterSignIn(token, isReload) {
         try {
             await syncGeminiKey(token); // [AI key] restore it on a new device
             const filesByName = await driveListAppFiles(token);
@@ -1794,15 +1799,19 @@ export default function FlashcardDrillApp() {
             const decksFile = filesByName.get(DRIVE_DECKS_FILENAME);
             if (!decksFile)
                 return; // nothing backed up yet, in either format — nothing to sync
-            const driveDecks = await driveFetchJson(token, decksFile.id);
+            let driveDecks = await driveFetchJson(token, decksFile.id);
             if (!Array.isArray(driveDecks))
                 return;
+            if (isReload)
+                driveDecks = driveDecks.filter((d) => !deletedDeckIdsRef.current.includes(d.id));
             const settingsFile = filesByName.get(DRIVE_SETTINGS_FILENAME);
             const driveSettings = settingsFile ? await driveFetchJson(token, settingsFile.id) : null;
             applyDayStart(driveSettings && driveSettings.dayStart); // [2026-12-27]
             if (decks.length === 0) {
                 // Nothing local yet — full restore, one deck's files at a time.
                 const perDeck = await Promise.all(driveDecks.map(async (d) => ({ deckId: d.id, ...(await driveFetchDeckCardsNotes(token, d.id, filesByName)) })));
+                if (skipRestoreRef.current)
+                    return;
                 persistDecks(driveDecks);
                 persistCards(perDeck.flatMap((p) => p.cards));
                 persistNotes(perDeck.flatMap((p) => p.notes));
@@ -1840,6 +1849,8 @@ export default function FlashcardDrillApp() {
                     settings: driveSettings || { cycleSize },
                     exportedAt: decksFile.modifiedTime,
                 };
+                if (skipRestoreRef.current)
+                    return;
                 setSignInSyncPrompt({ drivePayload, filesByName });
                 setView('backup');
                 return;
@@ -1864,6 +1875,8 @@ export default function FlashcardDrillApp() {
                     notesModifiedTime: notesFile ? notesFile.modifiedTime : (meta && meta.notesModifiedTime),
                 };
             }));
+            if (skipRestoreRef.current)
+                return;
             const merged = mergeBackups(decks, cards, notes, driveDecks, perDeck.flatMap((p) => p.cards), perDeck.flatMap((p) => p.notes));
             persistDecks(merged.decks);
             persistCards(merged.cards);
@@ -1882,6 +1895,7 @@ export default function FlashcardDrillApp() {
         }
         catch (e) {
             // Sign-in itself still succeeded even if this sync step failed silently.
+            return false;
         }
     }
     function applySignInRewrite() {
@@ -2045,6 +2059,16 @@ export default function FlashcardDrillApp() {
                 else {
                     setDriveNotice({ tone: 'error', text: 'Sign-in didn\u2019t complete. Please try again.' });
                 }
+                return;
+            }
+            // [2027-01-01] manual reload while signed in: restore latest activity from Drive
+            const nav = performance.getEntriesByType('navigation')[0];
+            if (nav && nav.type === 'reload' && hasSignedInBefore && !driveSignedOutByUser && navigator.onLine) {
+                setAutoRestoring(true);
+                const token = await checkServerSession();
+                if (token && !skipRestoreRef.current && (await syncAfterSignIn(token, true)) === false)
+                    setDriveNotice({ tone: 'error', text: 'Auto restore failed. Reload to try again.' });
+                setAutoRestoring(false);
                 return;
             }
             const reused = await tryReuseCachedDriveToken();
@@ -4408,6 +4432,9 @@ export default function FlashcardDrillApp() {
             mobileHeaderEl,
             React.createElement("div", { className: stagePanelClass, style: stagePanelStyle }, content || fallbackEl))));
     return (React.createElement("div", { style: { backgroundColor: COLORS.rule }, className: "w-full min-h-screen flex justify-center md:items-start md:py-10 lg:justify-start lg:items-stretch lg:py-0" },
+        autoRestoring && (React.createElement("div", { role: "status", className: "fixed inset-0 z-50 flex flex-col items-center justify-center gap-4", style: { backgroundColor: COLORS.paper, color: COLORS.ink } },
+            React.createElement("div", { className: "text-sm font-bold" }, "Restoring your latest cards\u2026"),
+            React.createElement("button", { onClick: () => { skipRestoreRef.current = true; setAutoRestoring(false); }, className: "rounded-lg border-2 px-4 py-2 text-sm font-bold", style: { borderColor: COLORS.rule, color: COLORS.ink } }, "Skip"))),
         React.createElement("style", null, `
         @import url('https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Space+Mono:wght@400;700&display=swap');
         :root { --fd-rule: ${COLORS.rule}; color-scheme: ${darkMode ? 'dark' : 'light'}; }

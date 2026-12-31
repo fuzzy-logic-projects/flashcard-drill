@@ -72,6 +72,7 @@ React flashcards (MCQ + Writing) with spaced repetition, plain rich-text Notes a
 - Merge: decks by category+name; cards by mode+question; rich notes by id, other notes by title; newest `updatedAt` wins.
 - `decks.json`: merge with Drive before writing; `deletedDeckIds` tombstones deletions. Deletions don't auto-backup.
 - Sign-in: auto restore/merge; asks only when both sides have unique decks. Sign-out backs up, then wipes local data.
+- Auto restore on manual reload (2027-01-01): only if signed in and online. Runs `syncAfterSignIn(token, true)` (merge, newest `updatedAt` wins; decks deleted here stay deleted) behind a blocking overlay with Skip, so answers can't be overwritten mid-merge. First open / in-app navigation don't trigger it. Limit: cards deleted on one device can return from another.
 - All token requests go through `requestDriveToken` (shared mutex, timeout); pass a fresh token explicitly, not from state.
 
 ## UI and traps
